@@ -15,7 +15,7 @@ The application supports **three data source modes**:
 |------|-------------|--------------|
 | `native` | Direct module communication via the GnssHat library (SPI) | Installed `jimmypaputto` (GnssHat) library |
 | `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss`) | `pyserial`, `pynmea2`, connected UART port |
-| `ros2` | ROS 2 topic subscription to `/gnss/navigation` | ROS 2 environment, `jp_gnss_hat` package |
+| `ros2` | ROS 2 topic subscription to `/gnss/navigation` | ROS 2 environment, `jp_gnss_hat_msgs` package |
 
 ---
 
@@ -52,7 +52,7 @@ Default port: `/dev/jimmypaputto/gnss` @ 9600 baud (configurable via `SERIAL_POR
 
 ### ROS 2 Mode
 
-Subscribes to the navigation topic from the `jp_gnss_hat` ROS 2 node.
+Subscribes to the navigation topic from the `jp_gnss_hat` ROS 2 node. Only its interface package `jp_gnss_hat_msgs` (from [ros2-jp-gnss](https://github.com/jimmypaputto/ros2-jp-gnss)) has to be built on the machine running the app.
 
 ```bash
 # Without node name — topic: /gnss/navigation
@@ -105,7 +105,7 @@ After startup, the server listens on port **5000**:
 | **Altitude** | One-axis vertical tape altimeter showing Δ altitude relative to a reference. MSL / WGS84 source toggle (origin is preserved across conversions). Same zoom controls and 1 cm grid as the Relative Map, up to ±100 m. |
 | **Terrain Map** | OpenStreetMap (Leaflet) — real-time position on a terrain map. |
 | **Sky View** | Polar sky plot with satellites (elevation/azimuth), color-coded by constellation (GPS, Galileo, GLONASS, BeiDou, SBAS, QZSS). Includes a table of tracked satellites. Available in `native` and `ros2` modes. |
-| **RF Analyzer** | Live spectrum (MON-SPAN) plus RF status (MON-RF): jamming, AGC, noise per band. Available in `native` and `ros2` modes (the spectrum needs a `jp_gnss_hat` build with `Navigation.rf_spectrum`). |
+| **RF Analyzer** | Live spectrum (MON-SPAN) plus RF status (MON-RF): jamming, AGC, noise per band. Available in `native` and `ros2` modes. |
 
 Every chart has a light / dark theme toggle (🌙 / ☀️) in its toolbar; the
 choice is persisted per-chart in `localStorage`. Dark is the default.
