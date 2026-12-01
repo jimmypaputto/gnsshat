@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Visualization app: `ros2` mode follows `ros2-jp-gnss` 2.0, whose messages and
+  services moved to the `jp_gnss_hat_msgs` package and whose headers carry a
+  TF frame instead of the HAT name. The app imports `jp_gnss_hat_msgs` and
+  reads the HAT variant from `Navigation.hat_name`
+
 ## [2.0.1] - 2026-11-26
 
 ### Changed

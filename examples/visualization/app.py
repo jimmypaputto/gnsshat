@@ -273,7 +273,7 @@ RUN_MODE = 'native'
 ROS2_NODE_NAME = None
 
 # Whitelist of valid HAT names sourced from the firmware (src/GnssHat.cpp).
-# Only frame_id values that match one of these strings will be accepted.
+# Only Navigation.hat_name values that match one of these strings are accepted.
 KNOWN_HAT_NAMES = frozenset({
     'L1 GNSS HAT',
     'L1/L5 GNSS TIME HAT',
@@ -281,7 +281,7 @@ KNOWN_HAT_NAMES = frozenset({
 })
 
 # CFG-NAVSPG navigation filter keys. The same names are used by the gnsshat
-# Python API, the frontend JSON and jp_gnss_hat/msg/NavigationFilters.
+# Python API, the frontend JSON and jp_gnss_hat_msgs/msg/NavigationFilters.
 NAV_FILTER_KEYS = (
     'min_svs', 'max_svs', 'min_cno_dbhz',
     'min_elev_deg', 'n_cno_thrs', 'cno_thrs_dbhz',
@@ -1541,7 +1541,7 @@ def gps_reader_thread():
 # ─── ROS 2 mode: subscribe to /gnss/navigation ───────────────────────────
 
 def ros2_nav_to_pvt_data(nav_msg):
-    """Convert jp_gnss_hat/msg/Navigation ROS message to pvt data dict"""
+    """Convert jp_gnss_hat_msgs/msg/Navigation ROS message to pvt data dict"""
     pvt = nav_msg.pvt
 
     fix_quality_map = {
@@ -1601,7 +1601,7 @@ def ros2_nav_to_pvt_data(nav_msg):
 
 
 def ros2_nav_to_full_data(nav_msg):
-    """Convert jp_gnss_hat/msg/Navigation ROS message to full data dict (DOP, RF, etc.)"""
+    """Convert jp_gnss_hat_msgs/msg/Navigation ROS message to full data dict (DOP, RF, etc.)"""
     dop = nav_msg.dop
     dop_data = {
         'geometric': float(dop.geometric),
@@ -1684,7 +1684,7 @@ def ros2_nav_to_full_data(nav_msg):
 
 
 def ros2_config_msg_to_json(config_msg):
-    """Convert jp_gnss_hat/msg/GnssConfig ROS message to JSON-serializable dict"""
+    """Convert jp_gnss_hat_msgs/msg/GnssConfig ROS message to JSON-serializable dict"""
     result = {
         'measurement_rate_hz': int(config_msg.measurement_rate_hz),
         'dynamic_model': int(config_msg.dynamic_model),
@@ -1781,8 +1781,8 @@ def ros2_config_msg_to_json(config_msg):
 
 
 def json_to_ros2_config_msg(data):
-    """Convert JSON config from frontend to jp_gnss_hat/msg/GnssConfig ROS message"""
-    from jp_gnss_hat.msg import GnssConfig as GnssConfigMsg, Geofence as GeofenceMsg
+    """Convert JSON config from frontend to jp_gnss_hat_msgs/msg/GnssConfig ROS message"""
+    from jp_gnss_hat_msgs.msg import GnssConfig as GnssConfigMsg, Geofence as GeofenceMsg
 
     msg = GnssConfigMsg()
     msg.measurement_rate_hz = int(data['measurement_rate_hz'])
@@ -1881,7 +1881,7 @@ def _ros2_topic_prefix():
 def ros2_reader_thread():
     """Background thread: spins an rclpy node subscribed to /gnss/[node_name/]navigation"""
     from rclpy.node import Node as RclpyNode
-    from jp_gnss_hat.msg import Navigation as NavigationMsg
+    from jp_gnss_hat_msgs.msg import Navigation as NavigationMsg
 
     node = RclpyNode('jp_gnss_hat_viz')
 
@@ -1895,10 +1895,10 @@ def ros2_reader_thread():
 
     def nav_callback(nav_msg):
         try:
-            frame_id = nav_msg.header.frame_id
-            if frame_id in KNOWN_HAT_NAMES and frame_id != gps_state.get('hat_name'):
-                gps_state['hat_name'] = frame_id
-                _safe_emit('hat_changed', {'hat_name': frame_id}, namespace='/')
+            hat_name = nav_msg.hat_name
+            if hat_name in KNOWN_HAT_NAMES and hat_name != gps_state.get('hat_name'):
+                gps_state['hat_name'] = hat_name
+                _safe_emit('hat_changed', {'hat_name': hat_name}, namespace='/')
 
             pvt_data = ros2_nav_to_pvt_data(nav_msg)
 
@@ -2766,7 +2766,7 @@ def _ros2_call_service(srv_type, srv_name, request, timeout=10.0):
 def _ros2_get_config():
     """GET /api/config handler for ros2 mode — calls /gnss/get_config service"""
     try:
-        from jp_gnss_hat.srv import GetGnssConfig
+        from jp_gnss_hat_msgs.srv import GetGnssConfig
         srv_name = f'{_ros2_topic_prefix()}/get_config'
         resp = _ros2_call_service(
             GetGnssConfig, srv_name, GetGnssConfig.Request())
@@ -2781,7 +2781,7 @@ def _ros2_get_config():
 
 def _ros2_set_config():
     """POST /api/config handler for ros2 mode — calls /gnss/set_config service"""
-    from jp_gnss_hat.srv import SetGnssConfig
+    from jp_gnss_hat_msgs.srv import SetGnssConfig
 
     data = request.get_json()
     if not data:
