@@ -167,6 +167,7 @@ typedef enum
 
 typedef struct
 {
+    uint32_t iTOW;  /* epoch of the NAV-DOP message, as in the PVT */
     float geometric;
     float position;
     float time;
@@ -181,6 +182,9 @@ typedef struct
     uint8_t hh;
     uint8_t mm;
     uint8_t ss;
+    /* Signed fraction of the second [ns], as NAV-PVT reports it: the epoch
+     * time is hh:mm:ss + nano, so a negative nano lies before ss. */
+    int32_t nano;
     bool valid;
     int32_t accuracy;
 } jp_gnss_utc_time_t;
@@ -195,6 +199,10 @@ typedef struct
 
 typedef struct
 {
+    /* GPS time of week of the navigation epoch [ms]. Every NAV message of one
+     * epoch carries the same value, so it identifies the epoch. */
+    uint32_t iTOW;
+
     jp_gnss_fix_quality_t fix_quality;
     jp_gnss_fix_status_t fix_status;
     jp_gnss_fix_type_t fix_type;
@@ -475,6 +483,7 @@ typedef struct
     jp_gnss_rf_block_spectrum_data_t rf_blocks_spectrum[UBLOX_MAX_RF_BLOCKS];
     uint8_t num_satellites;
     jp_gnss_satellite_info_t satellites[UBLOX_MAX_SATELLITES];
+    uint32_t satellites_iTOW;  /* epoch of the NAV-SAT message */
 } jp_gnss_navigation_t;
 
 /* ── UBX-MON-SYS — Current system performance ─────────────────────── */
@@ -601,11 +610,18 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat);
 /* Blocks until the next `event` like the waits above, but for at most
  * `timeout_ms`, for code that has work to do between waits, e.g. a language
  * binding running signal handlers. READY: read the data with
- * jp_gnss_hat_get_navigation() or jp_gnss_hat_get_time_mark(). STOPPED: the
+ * jp_gnss_hat_get_time_mark(); for navigation use
+ * jp_gnss_hat_wait_for_navigation(), which reads it too. STOPPED: the
  * event will never come, in the same cases in which the waits above return
  * false. */
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     jp_gnss_hat_event_t event, uint32_t timeout_ms);
+/* jp_gnss_hat_wait_for_event() for JP_GNSS_HAT_EVENT_NAVIGATION that on READY
+ * also fills `navigation` with the epoch that ended the wait, read before the
+ * call returns. A separate jp_gnss_hat_get_navigation() can run late, e.g.
+ * behind the Python GIL, and return a newer epoch. */
+jp_gnss_wait_result_t jp_gnss_hat_wait_for_navigation(jp_gnss_hat_t* hat,
+    jp_gnss_navigation_t* navigation, uint32_t timeout_ms);
 
 bool jp_gnss_hat_get_time_mark(jp_gnss_hat_t* hat,
     jp_gnss_time_mark_t* time_mark);

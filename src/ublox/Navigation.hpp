@@ -24,6 +24,8 @@ struct Navigation
     std::vector<RfBlock> rfBlocks;
     std::vector<RfBlockSpectrumData> rfBlocksSpectrumData;
     std::vector<SatelliteInfo> satellites;
+    // Epoch of the NAV-SAT message the satellites come from.
+    uint32_t satellitesITOW;
 };
 
 }  // JimmyPaputto

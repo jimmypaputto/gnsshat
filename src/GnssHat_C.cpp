@@ -443,6 +443,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
 {
     jp_gnss_navigation_t c_nav;
 
+    c_nav.dop.iTOW = cpp_nav.dop.iTOW;
     c_nav.dop.geometric = cpp_nav.dop.geometric;
     c_nav.dop.position = cpp_nav.dop.position;
     c_nav.dop.time = cpp_nav.dop.time;
@@ -451,6 +452,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.dop.northing = cpp_nav.dop.northing;
     c_nav.dop.easting = cpp_nav.dop.easting;
     
+    c_nav.pvt.iTOW = cpp_nav.pvt.iTOW;
     c_nav.pvt.fix_quality = convert_fix_quality(cpp_nav.pvt.fixQuality);
     c_nav.pvt.fix_status = convert_fix_status(cpp_nav.pvt.fixStatus);
     c_nav.pvt.fix_type = convert_fix_type(cpp_nav.pvt.fixType);
@@ -458,6 +460,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.utc.hh = cpp_nav.pvt.utc.hh;
     c_nav.pvt.utc.mm = cpp_nav.pvt.utc.mm;
     c_nav.pvt.utc.ss = cpp_nav.pvt.utc.ss;
+    c_nav.pvt.utc.nano = cpp_nav.pvt.utc.nano;
     c_nav.pvt.utc.valid = cpp_nav.pvt.utc.valid;
     c_nav.pvt.utc.accuracy = cpp_nav.pvt.utc.accuracy;
     
@@ -563,6 +566,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.num_satellites = static_cast<uint8_t>(
         std::min(cpp_nav.satellites.size(),
             static_cast<size_t>(UBLOX_MAX_SATELLITES)));
+    c_nav.satellites_iTOW = cpp_nav.satellitesITOW;
 
     for (
         size_t i = 0;
@@ -969,6 +973,24 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat)
         return false;
 
     return hat->instance->timepulse();
+}
+
+jp_gnss_wait_result_t jp_gnss_hat_wait_for_navigation(jp_gnss_hat_t* hat,
+    jp_gnss_navigation_t* navigation, uint32_t timeout_ms)
+{
+    if (!hat || !navigation || !hat->instance)
+        return JP_GNSS_WAIT_STOPPED;
+
+    switch (hat->instance->waitForEvent(
+        EHatEvent::Navigation, std::chrono::milliseconds(timeout_ms)))
+    {
+        case EWaitResult::Ready:
+            *navigation = convert_navigation(hat->instance->navigation());
+            return JP_GNSS_WAIT_READY;
+        case EWaitResult::Timeout: return JP_GNSS_WAIT_TIMEOUT;
+        case EWaitResult::Stopped: return JP_GNSS_WAIT_STOPPED;
+    }
+    return JP_GNSS_WAIT_STOPPED;
 }
 
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,

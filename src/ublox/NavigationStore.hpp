@@ -30,7 +30,8 @@ public:
     void rfBlocks(const std::vector<RfBlock>& rfBlocks);
     void rfBlocksSpectrumData(
         const std::vector<RfBlockSpectrumData>& rfBlocksSpectrumData);
-    void satellites(const std::vector<SatelliteInfo>& satellites);
+    void satellites(const std::vector<SatelliteInfo>& satellites,
+        uint32_t iTOW);
 
     void monVer(const std::string& swVersion, const std::string& hwVersion,
                 const std::vector<std::string>& extensions);

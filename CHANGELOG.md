@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `iTOW` in `PositionVelocityTime` and `DilutionOverPrecision`,
+  `satellitesITOW` in `Navigation` and the signed `nano` of the UTC time, in
+  C++, C and Python. Each part of a navigation epoch names the epoch it comes
+  from, so a skipped epoch or a lost message shows up in its `iTOW`
+- `jp_gnss_hat_wait_for_navigation()`, a navigation wait with a timeout that
+  also returns the epoch that ended it. It is for callers that cannot block
+  indefinitely, such as language bindings
+
+### Changed
+- The C structs `jp_gnss_position_velocity_time_t`, `jp_gnss_utc_time_t`,
+  `jp_gnss_dilution_over_precision_t` and `jp_gnss_navigation_t` have new
+  fields. Code built against an earlier `GnssHat.h` must be rebuilt
+- gpsd forwarding sent one epoch per second at any measurement rate, because
+  its NMEA times had whole seconds only. Every epoch is now forwarded, with
+  the time to 1/100 s rounded from the UBX-NAV-PVT fraction of the second
+
+### Fixed
+- At measurement rates above 1 Hz a `Navigation` could mix two epochs, the new
+  UBX-NAV-PVT with the previous satellites and geofencing state, when an
+  epoch arrived in two reads. It is now reported on UBX-NAV-EOE, which the
+  module sends after each epoch, and only if that epoch's NAV-PVT arrived
+- `date.valid` and `utc.valid` were read from each other's bit of the
+  UBX-NAV-PVT `valid` field. They now come from validDate and validTime
+- Python `wait_and_get_fresh_navigation()` could return a newer epoch than the
+  one that ended the wait, and the same epoch again on the next call. The
+  epoch is now read inside the wait, before the GIL is taken back
+- NMEA ZDA had an extra empty field while the date was not valid. It now
+  always has three date fields
+
 ## [2.0.2] - 2026-12-01
 
 ### Changed

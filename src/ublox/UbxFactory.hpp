@@ -18,6 +18,7 @@
 #include "ubxmsg/UBX_MON_SYS.hpp"
 #include "ubxmsg/UBX_MON_VER.hpp"
 #include "ubxmsg/UBX_NAV_DOP.hpp"
+#include "ubxmsg/UBX_NAV_EOE.hpp"
 #include "ubxmsg/UBX_NAV_GEOFENCE.hpp"
 #include "ubxmsg/UBX_NAV_PVT.hpp"
 #include "ubxmsg/UBX_NAV_SAT.hpp"
@@ -48,6 +49,7 @@ private:
     ubxmsg::UBX_MON_VER monVer_;
     ubxmsg::UBX_MON_SYS monSys_;
     ubxmsg::UBX_NAV_DOP navDop_;
+    ubxmsg::UBX_NAV_EOE navEoe_;
     ubxmsg::UBX_NAV_GEOFENCE navGeofence_;
     ubxmsg::UBX_NAV_PVT navPvt_;
     ubxmsg::UBX_NAV_SAT navSat_;

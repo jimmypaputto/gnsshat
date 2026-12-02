@@ -16,6 +16,7 @@ add_executable(GnssHatTests
     TestUbxMessages.cpp
     TestRtcm3.cpp
     TestRunAllocations.cpp
+    TestNmeaTime.cpp
     TestStartup.cpp
     TestUbxClassMsgId.cpp
     TestNtrip.cpp

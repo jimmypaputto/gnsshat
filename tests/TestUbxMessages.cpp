@@ -4,6 +4,7 @@
 
 #include "ublox/ubxmsg/UBX_NAV_PVT.hpp"
 #include "ublox/ubxmsg/UBX_NAV_DOP.hpp"
+#include "ublox/ubxmsg/UBX_NAV_EOE.hpp"
 #include "ublox/ubxmsg/UBX_NAV_SAT.hpp"
 #include "ublox/ubxmsg/UBX_MON_RF.hpp"
 #include "ublox/ubxmsg/UBX_MON_SYS.hpp"
@@ -50,6 +51,10 @@ protected:
     {
         std::vector<uint8_t> frame(6 + 92, 0);
 
+        // iTOW at offset 6
+        uint32_t iTOW = 304245200;
+        std::memcpy(&frame[6], &iTOW, 4);
+
         // year=2025 at offset 10
         uint16_t year = 2025;
         std::memcpy(&frame[10], &year, 2);
@@ -58,11 +63,15 @@ protected:
         frame[14] = 12;  // hh
         frame[15] = 30;  // mm
         frame[16] = 45;  // ss
-        frame[17] = 0x03; // dateValid(bit1)=1, timeValid(bit0)=1
+        frame[17] = 0x03; // validDate (bit 0), validTime (bit 1)
 
         // tAcc at offset 18
         int32_t tAcc = 50;
         std::memcpy(&frame[18], &tAcc, 4);
+
+        // nano at offset 22: the epoch lies 50 ns before 12:30:45
+        int32_t nano = -50;
+        std::memcpy(&frame[22], &nano, 4);
 
         frame[26] = 0x03; // fixType = Fix3D
         frame[27] = 0x01; // gnssFixOK (bit 0)
@@ -127,8 +136,33 @@ TEST_F(NavPvtTest, DeserializesDateAndTime)
     EXPECT_EQ(pvt.utc.hh, 12);
     EXPECT_EQ(pvt.utc.mm, 30);
     EXPECT_EQ(pvt.utc.ss, 45);
+    EXPECT_EQ(pvt.utc.nano, -50);
     EXPECT_TRUE(pvt.utc.valid);
     EXPECT_EQ(pvt.utc.accuracy, 50);
+
+    EXPECT_EQ(pvt.iTOW, 304245200u);
+}
+
+TEST_F(NavPvtTest, ValidDateWithoutValidTime)
+{
+    auto frame = buildPvtFrame();
+    frame[17] = 0x01;  // validDate only
+    UBX_NAV_PVT msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+    EXPECT_TRUE(msg.pvt().date.valid);
+    EXPECT_FALSE(msg.pvt().utc.valid);
+}
+
+TEST_F(NavPvtTest, ValidTimeWithoutValidDate)
+{
+    auto frame = buildPvtFrame();
+    frame[17] = 0x02;  // validTime only
+    UBX_NAV_PVT msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+    EXPECT_FALSE(msg.pvt().date.valid);
+    EXPECT_TRUE(msg.pvt().utc.valid);
 }
 
 TEST_F(NavPvtTest, DeserializesFixInfo)
@@ -219,6 +253,8 @@ TEST(NavDop, DeserializesAllFields)
         std::memcpy(&frame[off], &val, 2);
     };
 
+    uint32_t iTOW = 304245300;
+    std::memcpy(&frame[6], &iTOW, 4);
     setU16(10, 150);  // gDOP = 1.50
     setU16(12, 120);  // pDOP = 1.20
     setU16(14, 80);   // tDOP = 0.80
@@ -238,6 +274,18 @@ TEST(NavDop, DeserializesAllFields)
     EXPECT_NEAR(dop.horizontal, 0.70f, 0.01f);
     EXPECT_NEAR(dop.northing, 0.60f, 0.01f);
     EXPECT_NEAR(dop.easting, 0.50f, 0.01f);
+    EXPECT_EQ(dop.iTOW, 304245300u);
+}
+
+TEST(NavEoe, DeserializesITOW)
+{
+    std::vector<uint8_t> frame(6 + 4, 0);
+    uint32_t iTOW = 304245400;
+    std::memcpy(&frame[6], &iTOW, 4);
+
+    UBX_NAV_EOE msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x61)));
+    EXPECT_EQ(msg.iTOW(), 304245400u);
 }
 
 
@@ -289,9 +337,12 @@ TEST_F(NavSatTest, DeserializesOneSatellite)
     sat.ephAvail = true;
 
     auto frame = buildSatFrame(1, { sat });
+    uint32_t iTOW = 304245500;
+    std::memcpy(&frame[6], &iTOW, 4);
     UBX_NAV_SAT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x35)));
 
+    EXPECT_EQ(msg.iTOW(), 304245500u);
     ASSERT_EQ(msg.satellites().size(), 1u);
     const auto& s = msg.satellites()[0];
     EXPECT_EQ(s.gnssId, EGnssId::GPS);
@@ -729,6 +780,7 @@ std::vector<ReceivedMessage> receivedMessages()
         { "MON-SYS",      UBX_MON_SYS,      0x0A, 0x39, std::vector<uint8_t>(24) },
         { "MON-VER",      UBX_MON_VER,      0x0A, 0x04, std::vector<uint8_t>(40) },
         { "NAV-DOP",      UBX_NAV_DOP,      0x01, 0x04, std::vector<uint8_t>(18) },
+        { "NAV-EOE",      UBX_NAV_EOE,      0x01, 0x61, std::vector<uint8_t>(4) },
         { "NAV-GEOFENCE", UBX_NAV_GEOFENCE, 0x01, 0x39, payloadWithCount(8 + 2, 6) },
         { "NAV-PVT",      UBX_NAV_PVT,      0x01, 0x07, std::vector<uint8_t>(92) },
         { "NAV-SAT",      UBX_NAV_SAT,      0x01, 0x35, payloadWithCount(8 + 12, 5) },

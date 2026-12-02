@@ -19,6 +19,7 @@ UbxFactory::UbxFactory()
     messages_[to_underlying(UBX_MON_VER)] = &monVer_;
     messages_[to_underlying(UBX_MON_SYS)] = &monSys_;
     messages_[to_underlying(UBX_NAV_DOP)] = &navDop_;
+    messages_[to_underlying(UBX_NAV_EOE)] = &navEoe_;
     messages_[to_underlying(UBX_NAV_GEOFENCE)] = &navGeofence_;
     messages_[to_underlying(UBX_NAV_PVT)] = &navPvt_;
     messages_[to_underlying(UBX_NAV_SAT)] = &navSat_;

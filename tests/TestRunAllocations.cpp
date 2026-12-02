@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
@@ -102,12 +103,33 @@ std::vector<uint8_t> ubxFrame(uint8_t classId, uint8_t msgId,
     return frame;
 }
 
-// The UTC second tags each epoch, so a test can tell which PVT came last.
+void putITOW(std::vector<uint8_t>& payload, uint32_t iTOW)
+{
+    std::memcpy(payload.data(), &iTOW, sizeof(iTOW));
+}
+
+// The UTC second tags each epoch, so a test can tell which PVT came last;
+// the epoch's iTOW is that second in ms.
 std::vector<uint8_t> navPvt(uint8_t second)
 {
     std::vector<uint8_t> payload(92, 0);
+    putITOW(payload, second * 1000u);
     payload[10] = second;
     return ubxFrame(0x01, 0x07, payload);
+}
+
+std::vector<uint8_t> navEoe(uint8_t second)
+{
+    std::vector<uint8_t> payload(4, 0);
+    putITOW(payload, second * 1000u);
+    return ubxFrame(0x01, 0x61, payload);
+}
+
+std::vector<uint8_t> navGeofence(uint8_t second)
+{
+    std::vector<uint8_t> payload(8, 0);
+    putITOW(payload, second * 1000u);
+    return ubxFrame(0x01, 0x39, payload);
 }
 
 std::vector<uint8_t> navPvtHeader(uint16_t length)
@@ -123,9 +145,10 @@ std::vector<uint8_t> navDop()
     return ubxFrame(0x01, 0x04, std::vector<uint8_t>(18, 0));
 }
 
-std::vector<uint8_t> navSat(uint8_t numSvs)
+std::vector<uint8_t> navSat(uint8_t numSvs, uint8_t second = 0)
 {
     std::vector<uint8_t> payload(8 + 12 * numSvs, 0);
+    putITOW(payload, second * 1000u);
     payload[5] = numSvs;
     for (uint8_t i = 0; i < numSvs; i++)
         payload[8 + 12 * i + 1] = i + 1;  // svId
@@ -241,6 +264,13 @@ struct M9NHarness
             run.execute(token);
         return counter.stop();
     }
+
+    // Consumes the notification, as a waiting reader would.
+    bool notified()
+    {
+        return navigationNotifier.waitFor(stop.get_token(),
+            std::chrono::milliseconds(0)) == Notifier::EWaitFor::Notified;
+    }
 };
 
 }  // namespace
@@ -251,7 +281,7 @@ struct M9NHarness
 TEST(RunAllocations, M9NDoesNotAllocateFromTheFirstEpoch)
 {
     M9NHarness hat;
-    const auto nav = concat({ navPvt(1), navDop(), navSat(40) });
+    const auto nav = concat({ navPvt(1), navDop(), navSat(40, 1), navEoe(1) });
     const auto mon = concat({ monRf(1), monSpan(1) });
 
     std::size_t allocations = 0;
@@ -482,4 +512,73 @@ TEST(NavigationStore, IsZeroBeforeTheFirstMessage)
     EXPECT_EQ(navigation.geofencing.cfg.confidenceLevel, 0);
 
     store->~NavigationStore();
+}
+
+// The module ends each epoch with NAV-EOE, after all its NAV messages.
+TEST(NavigationEpoch, NotifiesOnEndOfEpochNotOnPvt)
+{
+    M9NHarness hat;
+
+    hat.receive(concat({ navPvt(1), navDop(), navSat(10, 1) }));
+    EXPECT_FALSE(hat.notified());
+
+    hat.receive(navEoe(1));
+    EXPECT_TRUE(hat.notified());
+}
+
+// At 10 Hz the module sometimes pauses after NAV-PVT for longer than one SPI
+// batch read, so the epoch arrives in two passes. The notification has to
+// wait for the second one, or NAV-SAT and NAV-GEOFENCE are a whole epoch old.
+TEST(NavigationEpoch, EpochSplitBetweenReadsIsReportedWhole)
+{
+    M9NHarness hat;
+    hat.receive(concat({
+        navPvt(1), navDop(), navSat(10, 1), navGeofence(1), navEoe(1) }));
+    ASSERT_TRUE(hat.notified());
+
+    hat.receive(concat({ navPvt(2), navDop() }));
+    EXPECT_FALSE(hat.notified());
+    hat.receive(concat({ navSat(12, 2), navGeofence(2), navEoe(2) }));
+    ASSERT_TRUE(hat.notified());
+
+    const auto navigation = hat.navigationStore.navigation();
+    EXPECT_EQ(navigation.pvt.iTOW, 2000u);
+    EXPECT_EQ(navigation.satellitesITOW, 2000u);
+    EXPECT_EQ(navigation.satellites.size(), 12u);
+    EXPECT_EQ(navigation.geofencing.nav.iTOW, 2000u);
+}
+
+// A lost NAV-PVT leaves the previous one in the store; reporting the epoch
+// would hand that one out a second time.
+TEST(NavigationEpoch, EndOfEpochWithoutItsPvtIsNotReported)
+{
+    M9NHarness hat;
+    hat.receive(concat({ navPvt(1), navSat(10, 1), navEoe(1) }));
+    ASSERT_TRUE(hat.notified());
+
+    hat.receive(concat({ navDop(), navSat(10, 2), navEoe(2) }));
+
+    EXPECT_FALSE(hat.notified());
+    EXPECT_EQ(hat.navigationStore.navigation().pvt.iTOW, 1000u);
+}
+
+// The first read after start can begin mid-epoch, past its NAV-PVT.
+TEST(NavigationEpoch, FirstEpochWithoutPvtIsNotReported)
+{
+    M9NHarness hat;
+
+    hat.receive(concat({ navSat(10, 1), navEoe(1) }));
+
+    EXPECT_FALSE(hat.notified());
+}
+
+TEST(NavigationEpoch, MonitorMessagesDoNotNotify)
+{
+    M9NHarness hat;
+    hat.receive(concat({ navPvt(1), navEoe(1) }));
+    ASSERT_TRUE(hat.notified());
+
+    hat.receive(concat({ monRf(1), monSpan(1) }));
+
+    EXPECT_FALSE(hat.notified());
 }
