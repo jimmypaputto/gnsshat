@@ -13,7 +13,6 @@
 namespace JimmyPaputto::ubxmsg
 {
 
-// End of epoch: the module sends it after all NAV messages of an epoch.
 class UBX_NAV_EOE: public IUbxMsg
 {
 public:
@@ -39,7 +38,7 @@ public:
     }
 
 private:
-    uint32_t iTOW_ = 0;
+    uint32_t iTOW_{0};
 };
 
 }  // JimmyPaputto::ubxmsg

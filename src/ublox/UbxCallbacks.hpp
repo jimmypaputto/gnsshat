@@ -29,7 +29,6 @@ public:
 
     void run(ubxmsg::IUbxMsg& ubxMsg, const EUbxMsg& eUbxMsg);
 
-    // True when a NAV-EOE closed an epoch whose NAV-PVT reached the store.
     bool consumeNavigationEpoch()
     {
         return std::exchange(navigationEpochSeen_, false);
