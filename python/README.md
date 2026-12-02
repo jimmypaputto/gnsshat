@@ -247,14 +247,6 @@ jimmypaputto.__version__       # Version of the installed Python package
 | `rf_blocks` | `list[RfBlock]` | RF band info (up to 2) |
 | `rf_blocks_spectrum` | `list[RfBlockSpectrumData]` | RF spectrum per RF block from UBX-MON-SPAN (up to 2) |
 | `satellites` | `list[SatelliteInfo]` | Tracked satellites (up to 64) |
-| `satellites_iTOW` | `int` | GPS time of week (ms) of the epoch the satellites come from |
-
-`wait_and_get_fresh_navigation()` returns the epoch that ended the wait, once
-the receiver has sent all of its messages. `pvt.iTOW`, `dop.iTOW`,
-`geofencing.nav.iTOW` and `satellites_iTOW` name the epoch each part comes
-from, so they are equal unless a message of the epoch was lost. A step in
-`pvt.iTOW` larger than the measurement period means the loop skipped epochs:
-each wait returns the newest epoch, not every one.
 
 `Navigation`, `PositionVelocityTime`, `DilutionOverPrecision`, `RfBlock`,
 `RfBlockSpectrumData`, `SatelliteInfo`, `UtcTime`, `Date`, `TimeMark` and

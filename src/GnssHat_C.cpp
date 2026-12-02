@@ -566,7 +566,6 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.num_satellites = static_cast<uint8_t>(
         std::min(cpp_nav.satellites.size(),
             static_cast<size_t>(UBLOX_MAX_SATELLITES)));
-    c_nav.satellites_iTOW = cpp_nav.satellitesITOW;
 
     for (
         size_t i = 0;

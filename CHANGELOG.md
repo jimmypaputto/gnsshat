@@ -8,21 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- `iTOW` in `PositionVelocityTime` and `DilutionOverPrecision`,
-  `satellitesITOW` in `Navigation` and the signed `nano` of the UTC time, in
-  C++, C and Python. Each part of a navigation epoch names the epoch it comes
-  from, so a skipped epoch or a lost message shows up in its `iTOW`
+- `iTOW` in `PositionVelocityTime` and `DilutionOverPrecision`, and the
+  signed `nano` of the UTC time, in C++, C and Python. `iTOW` identifies the
+  navigation epoch and `nano` gives the fraction of its second
 - `jp_gnss_hat_wait_for_navigation()`, a navigation wait with a timeout that
   also returns the epoch that ended it. It is for callers that cannot block
   indefinitely, such as language bindings
 
 ### Changed
-- The C structs `jp_gnss_position_velocity_time_t`, `jp_gnss_utc_time_t`,
-  `jp_gnss_dilution_over_precision_t` and `jp_gnss_navigation_t` have new
-  fields. Code built against an earlier `GnssHat.h` must be rebuilt
-- gpsd forwarding sent one epoch per second at any measurement rate, because
-  its NMEA times had whole seconds only. Every epoch is now forwarded, with
-  the time to 1/100 s rounded from the UBX-NAV-PVT fraction of the second
+- The C structs `jp_gnss_position_velocity_time_t`, `jp_gnss_utc_time_t` and
+  `jp_gnss_dilution_over_precision_t` have new fields, which also changes
+  `jp_gnss_navigation_t`. Code built against an earlier `GnssHat.h` must be
+  rebuilt
+- gpsd forwarding sent every epoch while the UTC time was not valid, and its
+  NMEA times had whole seconds only. It now sends the first epoch of each
+  second, with the time to 1/100 s
 
 ### Fixed
 - At measurement rates above 1 Hz a `Navigation` could mix two epochs, the new

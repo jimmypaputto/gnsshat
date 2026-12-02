@@ -375,11 +375,11 @@ Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat
 |-------|-------------------|----------|
 | `pvt` | UBX-NAV-PVT | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), speed, heading, accuracy estimates, visible satellites, UTC time (with the signed `nano` fraction) & date |
 | `dop` | UBX-NAV-DOP | Geometric, position, time, vertical, horizontal, northing, easting DOP |
-| `satellites` | UBX-NAV-SAT | Per-satellite info (up to 64): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag; the epoch is in `satellitesITOW` |
+| `satellites` | UBX-NAV-SAT | Per-satellite info (up to 64): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag |
 | `rfBlocks` | UBX-MON-RF | Per-RF-band (up to 2): jamming state, antenna status/power, noise, AGC, I/Q imbalance |
 | `geofencing` | UBX-NAV-GEOFENCE | Combined and per-fence state (Unknown/Inside/Outside), geofence config readback |
 
-A fresh `Navigation` is reported once the receiver has sent every message of the epoch (it ends each epoch with UBX-NAV-EOE). `pvt.iTOW`, `dop.iTOW`, `geofencing.nav.iTOW` and `satellitesITOW` name the epoch each part comes from, so they are equal unless a message of the epoch was lost. A step in `pvt.iTOW` larger than the measurement period means the caller skipped epochs: a wait returns the newest epoch, not every one.
+A fresh `Navigation` is reported once the receiver has sent every message of the epoch (it ends each epoch with UBX-NAV-EOE).
 
 Full field documentation is in the C++ headers: [`Navigation.hpp`](src/ublox/Navigation.hpp), [`PositionVelocityTime.hpp`](src/ublox/PositionVelocityTime.hpp), [`DilutionOverPrecision.hpp`](src/ublox/DilutionOverPrecision.hpp), [`SatelliteInfo.hpp`](src/ublox/SatelliteInfo.hpp), [`RFBlock.hpp`](src/ublox/RFBlock.hpp), [`Geofencing.hpp`](src/ublox/Geofencing.hpp).
 

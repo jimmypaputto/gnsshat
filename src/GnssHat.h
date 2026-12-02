@@ -483,7 +483,6 @@ typedef struct
     jp_gnss_rf_block_spectrum_data_t rf_blocks_spectrum[UBLOX_MAX_RF_BLOCKS];
     uint8_t num_satellites;
     jp_gnss_satellite_info_t satellites[UBLOX_MAX_SATELLITES];
-    uint32_t satellites_iTOW;  /* epoch of the NAV-SAT message */
 } jp_gnss_navigation_t;
 
 /* ── UBX-MON-SYS — Current system performance ─────────────────────── */

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <iomanip>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <cstring>
 
@@ -255,6 +256,7 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
     Notifier& navigationNotifier, std::stop_token stoken)
 {
     uint64_t navigationCursor = 0;
+    std::optional<uint32_t> lastSecond;
 
     while (!stoken.stop_requested())
     {
@@ -266,6 +268,12 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
             return;
 
         const auto nav = navigationStore.navigation();
+
+        // gpsd gets one epoch per second: the first one of each second.
+        const uint32_t second = nav.pvt.iTOW / 1000;
+        if (second == lastSecond)
+            continue;
+        lastSecond = second;
 
         const std::string gga = generateNmeaGGA(nav);
         const std::string gsa = generateNmeaGSA(nav);

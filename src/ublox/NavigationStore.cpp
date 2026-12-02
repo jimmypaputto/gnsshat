@@ -72,12 +72,10 @@ void NavigationStore::rfBlocksSpectrumData(
     blocks = rfBlocksSpectrumData;
 }
 
-void NavigationStore::satellites(const std::vector<SatelliteInfo>& satellites,
-    uint32_t iTOW)
+void NavigationStore::satellites(const std::vector<SatelliteInfo>& satellites)
 {
     std::scoped_lock lock(mutex_);
     navigation_.satellites = satellites;
-    navigation_.satellitesITOW = iTOW;
 }
 
 void NavigationStore::monVer(const std::string& swVersion,

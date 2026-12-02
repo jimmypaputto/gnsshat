@@ -543,7 +543,6 @@ TEST(NavigationEpoch, EpochSplitBetweenReadsIsReportedWhole)
 
     const auto navigation = hat.navigationStore.navigation();
     EXPECT_EQ(navigation.pvt.iTOW, 2000u);
-    EXPECT_EQ(navigation.satellitesITOW, 2000u);
     EXPECT_EQ(navigation.satellites.size(), 12u);
     EXPECT_EQ(navigation.geofencing.nav.iTOW, 2000u);
 }

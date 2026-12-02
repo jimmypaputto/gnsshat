@@ -107,7 +107,7 @@ UbxCallbacks::UbxCallbacks(IUbloxConfigRegistry& configRegistry,
 
     callbacks_[to_underlying(UBX_NAV_SAT)] = [&navigationStore](ubxmsg::IUbxMsg& ubxMsg) -> void {
         const auto& ubxNavSat = static_cast<ubxmsg::UBX_NAV_SAT&>(ubxMsg);
-        navigationStore.satellites(ubxNavSat.satellites(), ubxNavSat.iTOW());
+        navigationStore.satellites(ubxNavSat.satellites());
     };
 
     callbacks_[to_underlying(UBX_TIM_TM2)] = [this, &navigationStore](ubxmsg::IUbxMsg& ubxMsg) -> void {

@@ -105,7 +105,6 @@ typedef struct
     PyObject* rf_blocks;
     PyObject* rf_blocks_spectrum;
     PyObject* satellites;
-    uint32_t satellites_iTOW;
 } Navigation;
 
 typedef struct
@@ -3242,7 +3241,6 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
     }
 
     nav_obj->satellites = satellites_list;
-    nav_obj->satellites_iTOW = nav->satellites_iTOW;
 
     return (PyObject*)nav_obj;
 }
@@ -3969,13 +3967,6 @@ static PyMemberDef Navigation_members[] = {
         offsetof(Navigation, satellites),
         0,
         "Satellite information from NAV-SAT"
-    },
-    {
-        "satellites_iTOW",
-        T_UINT,
-        offsetof(Navigation, satellites_iTOW),
-        0,
-        "GPS time of week of the NAV-SAT epoch (ms)"
     },
     {NULL}
 };
