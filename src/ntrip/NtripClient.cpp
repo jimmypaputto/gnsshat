@@ -596,10 +596,10 @@ namespace JimmyPaputto
             if (parts.size() > 4) e.formatDetails = parts[4];
             if (parts.size() > 5) e.carrier = parts[5];
             if (parts.size() > 6) e.navSystem = parts[6];
-            if (parts.size() > 9)
+            if (parts.size() > 10)
             {
-                try { e.latitude = std::stod(parts[8]); } catch (...) {}
-                try { e.longitude = std::stod(parts[9]); } catch (...) {}
+                try { e.latitude = std::stod(parts[9]); } catch (...) {}
+                try { e.longitude = std::stod(parts[10]); } catch (...) {}
             }
             entries.push_back(std::move(e));
         }
