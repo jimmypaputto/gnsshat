@@ -221,7 +221,7 @@ All examples in [examples/python](../examples/python) follow this pattern.
 ## Module Functions and Constants
 
 ```python
-gnsshat.version()              # Returns '2.0.2'
+gnsshat.version()              # Returns '2.1.0'
 gnsshat.utc_time_iso8601(nav)  # Convert Navigation or PVT to ISO 8601 string
 gnsshat.fetch_sourcetable(host, port=2101, username='', password='',
                           timeout_ms=5000, use_tls=False, verify_peer=True)
@@ -259,6 +259,7 @@ fields instead.
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `iTOW` | `int` | GPS time of week of the epoch (ms) |
 | `latitude` | `float` | Degrees |
 | `longitude` | `float` | Degrees |
 | `altitude` | `float` | Above WGS84 ellipsoid (m) |
@@ -273,13 +274,14 @@ fields instead.
 | `fix_quality` | `int` | `FixQuality` enum value |
 | `fix_status` | `int` | `FixStatus` enum value |
 | `fix_type` | `int` | `FixType` enum value |
-| `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds`, `.valid`, `.accuracy` (ns) |
+| `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.accuracy` (ns) |
 | `date` | `Date` | `.day`, `.month`, `.year`, `.valid` |
 
 ### DilutionOverPrecision
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `iTOW` | `int` | GPS time of week of the epoch (ms) |
 | `geometric` | `float` | GDOP — overall geometric quality |
 | `position` | `float` | PDOP — 3D position |
 | `time` | `float` | TDOP — time |

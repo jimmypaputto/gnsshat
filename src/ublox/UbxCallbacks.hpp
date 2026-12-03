@@ -8,6 +8,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "EUbxMsg.hpp"
@@ -45,6 +46,7 @@ private:
     std::array<std::function<void(ubxmsg::IUbxMsg&)>, numberOfUbxMsgs> callbacks_;
     Notifier& timeMarkNotifier_;
     bool navigationEpochSeen_ = false;
+    std::optional<uint32_t> pvtITOW_;
     bool monVerSeen_ = false;
 };
 

@@ -28,6 +28,7 @@ TEST(UbxClassMsgId, TranslateBytesToEnum)
     EXPECT_EQ(UbxClassMsgId::translate({ 0x01, 0x07 }), EUbxMsg::UBX_NAV_PVT);
     EXPECT_EQ(UbxClassMsgId::translate({ 0x01, 0x04 }), EUbxMsg::UBX_NAV_DOP);
     EXPECT_EQ(UbxClassMsgId::translate({ 0x01, 0x35 }), EUbxMsg::UBX_NAV_SAT);
+    EXPECT_EQ(UbxClassMsgId::translate({ 0x01, 0x61 }), EUbxMsg::UBX_NAV_EOE);
     EXPECT_EQ(UbxClassMsgId::translate({ 0x0A, 0x38 }), EUbxMsg::UBX_MON_RF);
     EXPECT_EQ(UbxClassMsgId::translate({ 0x0A, 0x39 }), EUbxMsg::UBX_MON_SYS);
     EXPECT_EQ(UbxClassMsgId::translate({ 0x0A, 0x31 }), EUbxMsg::UBX_MON_SPAN);

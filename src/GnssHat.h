@@ -167,6 +167,7 @@ typedef enum
 
 typedef struct
 {
+    uint32_t iTOW;  /* epoch of the NAV-DOP message, as in the PVT */
     float geometric;
     float position;
     float time;
@@ -181,6 +182,9 @@ typedef struct
     uint8_t hh;
     uint8_t mm;
     uint8_t ss;
+    /* Signed fraction of the second [ns], as NAV-PVT reports it: the epoch
+     * time is hh:mm:ss + nano, so a negative nano lies before ss. */
+    int32_t nano;
     bool valid;
     int32_t accuracy;
 } jp_gnss_utc_time_t;
@@ -195,6 +199,10 @@ typedef struct
 
 typedef struct
 {
+    /* GPS time of week of the navigation epoch [ms]. Every NAV message of one
+     * epoch carries the same value, so it identifies the epoch. */
+    uint32_t iTOW;
+
     jp_gnss_fix_quality_t fix_quality;
     jp_gnss_fix_status_t fix_status;
     jp_gnss_fix_type_t fix_type;

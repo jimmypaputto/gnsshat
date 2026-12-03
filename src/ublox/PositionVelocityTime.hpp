@@ -18,6 +18,7 @@ struct UTC
     uint8_t hh;
     uint8_t mm;
     uint8_t ss;
+    int32_t nano;
     bool valid;
     int32_t accuracy;
 };
@@ -32,6 +33,8 @@ struct Date
 
 struct PositionVelocityTime
 {
+    uint32_t iTOW;
+
     EFixQuality fixQuality;
     EFixStatus fixStatus;
     EFixType fixType;

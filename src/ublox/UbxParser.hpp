@@ -41,8 +41,8 @@ public:
     static std::size_t moveUnfinishedToFront(
         std::span<const uint8_t> unfinished, std::span<uint8_t> buffer);
 
-    // True when the buffer just parsed carried a NAV-PVT frame, i.e. a new
-    // navigation epoch reached the NavigationStore.
+    // True when a navigation epoch was completed since the last call: its
+    // NAV-EOE arrived and its NAV-PVT reached the NavigationStore.
     bool consumeNavigationEpoch()
     {
         return ubxCallbacks_.consumeNavigationEpoch();

@@ -69,9 +69,9 @@ void M9NRun::execute(std::stop_token stoken)
     runRxBuffOffset_ =
         UbxParser::moveUnfinishedToFront(unfinishedFrame, runRxBuff_);
 
-    // Only a pass carrying NAV-PVT is a new epoch: the module bursts the four
-    // NAV messages together and MON-* alone some 800 ms later, which used to
-    // raise a second wakeup per epoch with no fresh navigation in it.
+    // Only a pass carrying NAV-EOE completes an epoch. The NAV messages of one
+    // epoch may span two passes, when the module pauses mid-burst for longer
+    // than one batch read, and MON-* come in passes of their own.
     if (ubxParser_.consumeNavigationEpoch())
         navigationNotifier_.notify();
 }

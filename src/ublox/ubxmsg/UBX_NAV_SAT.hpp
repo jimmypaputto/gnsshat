@@ -42,6 +42,7 @@ public:
         if (length < 8 + numSvs * std::size_t{blockSize})
             return false;
 
+        iTOW_ = readLE<uint32_t>(serialized, 6);
         satellites_.clear();
 
         for (uint8_t i = 0; i < numSvs; i++)
@@ -75,8 +76,14 @@ public:
         return satellites_;
     }
 
+    uint32_t iTOW() const
+    {
+        return iTOW_;
+    }
+
 private:
     std::vector<SatelliteInfo> satellites_;
+    uint32_t iTOW_ = 0;
 };
 
 }  // JimmyPaputto::ubxmsg

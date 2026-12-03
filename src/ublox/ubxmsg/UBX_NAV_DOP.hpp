@@ -28,6 +28,7 @@ public:
         if (payloadLength(serialized) < 18)
             return false;
 
+        dop_.iTOW = readLE<uint32_t>(serialized, 6);
         dop_.geometric = readLE<uint16_t>(serialized, 10) * 0.01;
         dop_.position = readLE<uint16_t>(serialized, 12) * 0.01;
         dop_.time = readLE<uint16_t>(serialized, 14) * 0.01;

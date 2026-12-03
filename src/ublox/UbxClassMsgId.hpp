@@ -33,6 +33,7 @@ inline constexpr std::array<ClassMsgId, numberOfUbxMsgs> table = [] {
     t[to_underlying(UBX_MON_VER)] = { 0x0A, 0x04 };
     t[to_underlying(UBX_MON_SYS)] = { 0x0A, 0x39 };
     t[to_underlying(UBX_NAV_DOP)] = { 0x01, 0x04 };
+    t[to_underlying(UBX_NAV_EOE)] = { 0x01, 0x61 };
     t[to_underlying(UBX_NAV_GEOFENCE)] = { 0x01, 0x39 };
     t[to_underlying(UBX_NAV_PVT)] = { 0x01, 0x07 };
     t[to_underlying(UBX_NAV_SAT)] = { 0x01, 0x35 };

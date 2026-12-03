@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
+### Added
+- `iTOW` in `PositionVelocityTime` and `DilutionOverPrecision`, and the
+  signed `nano` of the UTC time, in C++, C and Python. `iTOW` identifies the
+  navigation epoch and `nano` gives the fraction of its second
+
+### Changed
+- The new fields change the layout of `PositionVelocityTime`, `UTC`,
+  `DilutionOverPrecision` and `Navigation` in C++ and of their C counterparts
+  (`jp_gnss_navigation_t` and its members). C and C++ programs built against
+  2.0.x must be rebuilt: the library is still `libgnsshat.so.2`, so an old
+  program loads it without an error and reads wrong values
+- gpsd forwarding sent every epoch while the UTC time was not valid, and its
+  NMEA times had whole seconds only. It now sends the first epoch of each
+  second, with the time to 1/100 s
+
+### Fixed
+- At measurement rates above 1 Hz a `Navigation` could mix two epochs, the new
+  UBX-NAV-PVT with the previous satellites and geofencing state, when an
+  epoch arrived in two reads. It is now reported on UBX-NAV-EOE, which the
+  module sends after each epoch, and only if that epoch's NAV-PVT arrived
+- `date.valid` and `utc.valid` were read from each other's bit of the
+  UBX-NAV-PVT `valid` field. They now come from validDate and validTime
+- Python `wait_and_get_fresh_navigation()` could return a newer epoch than the
+  one that ended the wait, and the same epoch again on the next call. The
+  epoch is now read right after the wait, before the GIL is taken back
+- Python gave negative `elevation`, `ofs_i`, `ofs_q` and `temperature_c` as
+  positive numbers on ARM, e.g. 246 for -10, because CPython reads `T_BYTE` as
+  plain `char`. These members are now signed 16-bit
+  ([#58](https://github.com/jimmypaputto/gnsshat/pull/58))
+- NTRIP `fetchSourcetable()` gave 0 as the latitude and the latitude as the
+  longitude, in C++, C and Python. It now reads them from the right STR fields
+  ([#58](https://github.com/jimmypaputto/gnsshat/pull/58))
+- NMEA ZDA had an extra empty field while the date was not valid. It now
+  always has three date fields
+
 ## [2.0.2] - 2026-12-01
 
 ### Changed

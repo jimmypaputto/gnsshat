@@ -443,6 +443,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
 {
     jp_gnss_navigation_t c_nav;
 
+    c_nav.dop.iTOW = cpp_nav.dop.iTOW;
     c_nav.dop.geometric = cpp_nav.dop.geometric;
     c_nav.dop.position = cpp_nav.dop.position;
     c_nav.dop.time = cpp_nav.dop.time;
@@ -451,6 +452,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.dop.northing = cpp_nav.dop.northing;
     c_nav.dop.easting = cpp_nav.dop.easting;
     
+    c_nav.pvt.iTOW = cpp_nav.pvt.iTOW;
     c_nav.pvt.fix_quality = convert_fix_quality(cpp_nav.pvt.fixQuality);
     c_nav.pvt.fix_status = convert_fix_status(cpp_nav.pvt.fixStatus);
     c_nav.pvt.fix_type = convert_fix_type(cpp_nav.pvt.fixType);
@@ -458,6 +460,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.utc.hh = cpp_nav.pvt.utc.hh;
     c_nav.pvt.utc.mm = cpp_nav.pvt.utc.mm;
     c_nav.pvt.utc.ss = cpp_nav.pvt.utc.ss;
+    c_nav.pvt.utc.nano = cpp_nav.pvt.utc.nano;
     c_nav.pvt.utc.valid = cpp_nav.pvt.utc.valid;
     c_nav.pvt.utc.accuracy = cpp_nav.pvt.utc.accuracy;
     

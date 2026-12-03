@@ -51,8 +51,6 @@ private:
     std::string calculateNmeaChecksum(const std::string& sentence);
     std::string formatLatitude(const double lat);
     std::string formatLongitude(const double lon);
-    std::string formatTime(const Navigation& navigation);
-    std::string formatDate(const Navigation& navigation);
 
     int masterFd_;
     int slaveFd_;
@@ -60,8 +58,6 @@ private:
     std::string ptyPath_;
     std::jthread forwardingThread_;
     std::atomic<bool> running_{false};
-
-    std::string lastEpoch_;
 };
 
 }  // JimmyPaputto

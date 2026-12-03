@@ -44,6 +44,7 @@ typedef struct
 typedef struct
 {
     PyObject_HEAD
+    uint32_t iTOW;
     double latitude;
     double longitude;
     float altitude;
@@ -68,6 +69,7 @@ typedef struct
     uint8_t hours;
     uint8_t minutes;
     uint8_t seconds;
+    int32_t nano;
     PyObject* valid;      /* bool */
     int32_t accuracy;
 } UtcTime;
@@ -84,6 +86,7 @@ typedef struct
 typedef struct
 {
     PyObject_HEAD
+    uint32_t iTOW;
     float geometric;
     float position;
     float time;
@@ -123,9 +126,9 @@ typedef struct
     uint16_t noise_per_ms;
     float agc_monitor;
     float cw_interference_suppression_level;
-    int8_t ofs_i;
+    short ofs_i;  /* T_BYTE is unsigned on ARM */
     uint8_t mag_i;
-    int8_t ofs_q;
+    short ofs_q;  /* T_BYTE is unsigned on ARM */
     uint8_t mag_q;
     uint8_t gnss_band;
 } RfBlock;
@@ -146,7 +149,7 @@ typedef struct
     uint16_t notice_count;
     uint16_t warn_count;
     uint16_t error_count;
-    int8_t temperature_c;
+    short temperature_c;  /* T_BYTE is unsigned on ARM */
 } SystemHealth;
 
 typedef struct
@@ -199,7 +202,7 @@ typedef struct
     int gnss_id;
     uint8_t sv_id;
     uint8_t cno;
-    int8_t elevation;
+    short elevation;  /* T_BYTE is unsigned on ARM */
     int16_t azimuth;
     int quality;
     PyObject* used_in_fix;
@@ -265,6 +268,7 @@ static PyObject* UtcTime_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
         self->hours = 0;
         self->minutes = 0;
         self->seconds = 0;
+        self->nano = 0;
         self->valid = Py_False;
         Py_INCREF(Py_False);
         self->accuracy = 0;
@@ -282,8 +286,8 @@ static PyObject* UtcTime_str(UtcTime* self)
 {
     char buffer[128];
     snprintf(buffer, sizeof(buffer),
-        "%02d:%02d:%02d (valid=%s, accuracy=%d ns)",
-        self->hours, self->minutes, self->seconds,
+        "%02d:%02d:%02d (nano=%d ns, valid=%s, accuracy=%d ns)",
+        self->hours, self->minutes, self->seconds, self->nano,
         PyObject_IsTrue(self->valid) ? "True" : "False",
         self->accuracy);
     return PyUnicode_FromString(buffer);
@@ -292,7 +296,10 @@ static PyObject* UtcTime_str(UtcTime* self)
 static PyMemberDef UtcTime_members[] = {
     {"hours",    T_UBYTE, offsetof(UtcTime, hours),    0, "Hours (0-23)"},
     {"minutes",  T_UBYTE, offsetof(UtcTime, minutes),  0, "Minutes (0-59)"},
-    {"seconds",  T_UBYTE, offsetof(UtcTime, seconds),  0, "Seconds (0-59)"},
+    {"seconds",  T_UBYTE, offsetof(UtcTime, seconds),  0, "Seconds (0-60)"},
+    {"nano",     T_INT,   offsetof(UtcTime, nano),     0,
+        "Signed fraction of the second in ns: the epoch time is "
+        "hours:minutes:seconds + nano"},
     {"valid",    T_OBJECT_EX, offsetof(UtcTime, valid), 0, "Time validity flag"},
     {"accuracy", T_INT,   offsetof(UtcTime, accuracy), 0, "Time accuracy in ns"},
     {NULL}
@@ -617,7 +624,7 @@ static PyMemberDef RfBlock_members[] = {
     },
     {
         "ofs_i",
-        T_BYTE,
+        T_SHORT,
         offsetof(RfBlock, ofs_i),
         0,
         "I offset"
@@ -631,7 +638,7 @@ static PyMemberDef RfBlock_members[] = {
     },
     {
         "ofs_q",
-        T_BYTE,
+        T_SHORT,
         offsetof(RfBlock, ofs_q),
         0,
         "Q offset"
@@ -755,7 +762,7 @@ static PyMemberDef SystemHealth_members[] = {
         "Warning count"},
     {"error_count",    T_USHORT, offsetof(SystemHealth, error_count),    0,
         "Error count"},
-    {"temperature_c",  T_BYTE,   offsetof(SystemHealth, temperature_c),  0,
+    {"temperature_c",  T_SHORT,  offsetof(SystemHealth, temperature_c),  0,
         "Internal temperature [\xc2\xb0""C]"},
     {NULL}
 };
@@ -1036,7 +1043,7 @@ static PyMemberDef SatelliteInfo_members[] = {
     },
     {
         "elevation",
-        T_BYTE,
+        T_SHORT,
         offsetof(SatelliteInfo, elevation),
         0,
         "Elevation in degrees (-90..90)"
@@ -1154,6 +1161,13 @@ static PyObject* DilutionOverPrecision_str(DilutionOverPrecision* self)
 }
 
 static PyMemberDef DilutionOverPrecision_members[] = {
+    {
+        "iTOW",
+        T_UINT,
+        offsetof(DilutionOverPrecision, iTOW),
+        0,
+        "GPS time of week of the NAV-DOP epoch (ms)"
+    },
     {
         "geometric",
         T_FLOAT,
@@ -1453,6 +1467,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         buffer,
         sizeof(buffer),
         "PositionVelocityTime(\n"
+        "    iTOW=%u\n"
         "    fix_quality=%d\n"
         "    fix_status=%d\n"
         "    fix_type=%d\n"
@@ -1470,6 +1485,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         "    horizontal_accuracy=%.2fm\n"
         "    vertical_accuracy=%.2fm\n"
         ")",
+        self->iTOW,
         self->fix_quality,
         self->fix_status,
         self->fix_type,
@@ -1495,6 +1511,13 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
 }
 
 static PyMemberDef PositionVelocityTime_members[] = {
+    {
+        "iTOW",
+        T_UINT,
+        offsetof(PositionVelocityTime, iTOW),
+        0,
+        "GPS time of week of the navigation epoch (ms); identifies the epoch"
+    },
     {
         "latitude",
         T_DOUBLE,
@@ -2936,6 +2959,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         return NULL;
     }
 
+    pvt->iTOW = nav->pvt.iTOW;
     pvt->latitude = nav->pvt.latitude;
     pvt->longitude = nav->pvt.longitude;
     pvt->altitude = nav->pvt.altitude;
@@ -2958,6 +2982,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         utc->hours = nav->pvt.utc.hh;
         utc->minutes = nav->pvt.utc.mm;
         utc->seconds = nav->pvt.utc.ss;
+        utc->nano = nav->pvt.utc.nano;
         Py_DECREF(utc->valid);
         utc->valid = nav->pvt.utc.valid ? Py_True : Py_False;
         Py_INCREF(utc->valid);
@@ -2988,6 +3013,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         return NULL;
     }
 
+    dop_obj->iTOW = nav->dop.iTOW;
     dop_obj->geometric = nav->dop.geometric;
     dop_obj->position = nav->dop.position;
     dop_obj->time = nav->dop.time;
@@ -3313,20 +3339,29 @@ static PyObject* GnssHat_get_mon_ver(GnssHat* self, PyObject* args)
 static PyObject* GnssHat_wait_and_get_fresh_navigation(GnssHat* self, PyObject* args)
 {
     CHECK_HAT(self);
-    const int event =
-        GnssHat_wait_for_event(self, JP_GNSS_HAT_EVENT_NAVIGATION);
-    if (event < 0)
-        return NULL;
-    if (event == 0)
-        Py_RETURN_NONE;
-
+    /* The epoch is read before the GIL is taken back: read after that, it may
+     * already be the next one. */
     jp_gnss_navigation_t nav;
-    bool result;
-    HAT_CALL_NOGIL(self, result = jp_gnss_hat_get_navigation(self->hat, &nav));
-    if (!result)
-        Py_RETURN_NONE;
+    while (true)
+    {
+        jp_gnss_wait_result_t result;
+        bool nav_read = false;
+        HAT_CALL_NOGIL(self,
+            result = jp_gnss_hat_wait_for_event(
+                self->hat, JP_GNSS_HAT_EVENT_NAVIGATION, WAIT_SLICE_MS);
+            if (result == JP_GNSS_WAIT_READY)
+                nav_read = jp_gnss_hat_get_navigation(self->hat, &nav));
+        if (nav_read)
+            return convert_navigation_to_python(&nav);
+        if (result != JP_GNSS_WAIT_TIMEOUT)
+            Py_RETURN_NONE;
 
-    return convert_navigation_to_python(&nav);
+        if (PyErr_CheckSignals() != 0)
+            return NULL;
+        /* A signal handler or another thread may have closed the HAT. */
+        if (self->closed)
+            Py_RETURN_NONE;
+    }
 }
 
 static PyObject* GnssHat_enable_timepulse(GnssHat* self, PyObject* args)

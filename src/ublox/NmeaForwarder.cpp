@@ -5,11 +5,13 @@
 #include "ublox/NmeaForwarder.hpp"
 
 #include "common/ThreadingSignals.hpp"
+#include "ublox/NmeaTime.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <cstring>
 
@@ -213,7 +215,6 @@ void NmeaForwarder::startForwarding(const NavigationStore& navigationStore,
         return;
     }
 
-    lastEpoch_.clear();
     forwardingThread_ = createSignalFreeThread(
         [this, &navigationStore, &navigationNotifier](std::stop_token stoken) {
             forwardingThread(navigationStore, navigationNotifier, stoken);
@@ -255,6 +256,7 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
     Notifier& navigationNotifier, std::stop_token stoken)
 {
     uint64_t navigationCursor = 0;
+    std::optional<uint32_t> lastSecond;
 
     while (!stoken.stop_requested())
     {
@@ -267,16 +269,11 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
 
         const auto nav = navigationStore.navigation();
 
-        // Guard only: the run loop now notifies once per navigation epoch.
-        // NMEA time has 1 s resolution, so a repeated epoch would confuse gpsd.
-        const std::string time = formatTime(nav);
-        if (!time.empty())
-        {
-            const std::string epoch = time + formatDate(nav);
-            if (epoch == lastEpoch_)
-                continue;
-            lastEpoch_ = epoch;
-        }
+        // gpsd gets one epoch per second: the first one of each second.
+        const uint32_t second = nav.pvt.iTOW / 1000;
+        if (second == lastSecond)
+            continue;
+        lastSecond = second;
 
         const std::string gga = generateNmeaGGA(nav);
         const std::string gsa = generateNmeaGSA(nav);
@@ -311,7 +308,7 @@ std::string NmeaForwarder::generateNmeaGGA(const Navigation& navigation)
     
     std::string sentence = "GNGGA,";
     
-    sentence += formatTime(navigation) + ",";
+    sentence += NmeaTime::time(navigation.pvt) + ",";
     
     sentence += formatLatitude(navigation.pvt.latitude) + ",";
     sentence += (navigation.pvt.latitude >= 0 ? "N," : "S,");
@@ -347,7 +344,7 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
 
     std::string sentence = "GNRMC,";
 
-    sentence += formatTime(navigation) + ",";
+    sentence += NmeaTime::time(navigation.pvt) + ",";
     sentence += (navigation.pvt.fixStatus == EFixStatus::Active ? "A," : "V,");
 
     sentence += formatLatitude(navigation.pvt.latitude) + ",";
@@ -369,7 +366,7 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
     oss << std::fixed << std::setprecision(1) << navigation.pvt.heading;
     sentence += oss.str() + ",";
 
-    sentence += formatDate(navigation) + ",,,";
+    sentence += NmeaTime::rmcDate(navigation.pvt) + ",,,";
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";
@@ -524,7 +521,7 @@ std::string NmeaForwarder::generateNmeaGST(const Navigation& navigation)
 {
     std::string sentence = "GNGST,";
 
-    sentence += formatTime(navigation) + ",";
+    sentence += NmeaTime::time(navigation.pvt) + ",";
 
     // RMS, semi-major, semi-minor, orientation - not available from UBX-NAV-PVT
     sentence += ",,,,";
@@ -589,60 +586,16 @@ std::string NmeaForwarder::formatLongitude(double lon)
 
 std::string NmeaForwarder::generateNmeaZDA(const Navigation& navigation)
 {
-    const auto& date = navigation.pvt.date;
-
     std::string sentence = "GNZDA,";
 
-    sentence += formatTime(navigation) + ",";
-
-    if (date.valid)
-    {
-        std::ostringstream oss;
-        oss << std::setfill('0') << std::setw(2) << (int)date.day;
-        sentence += oss.str() + ",";
-
-        oss.str("");
-        oss << std::setfill('0') << std::setw(2) << (int)date.month;
-        sentence += oss.str() + ",";
-
-        sentence += std::to_string(date.year) + ",";
-    }
-    else
-    {
-        sentence += ",,,,";
-    }
+    sentence += NmeaTime::time(navigation.pvt) + ",";
+    sentence += NmeaTime::zdaDate(navigation.pvt) + ",";
 
     // Local zone hours and minutes (UTC = 00,00)
     sentence += "00,00";
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";
-}
-
-std::string NmeaForwarder::formatTime(const Navigation& navigation)
-{
-    const auto& utc = navigation.pvt.utc;
-    if (!utc.valid)
-        return "";
-
-    std::ostringstream oss;
-    oss << std::setfill('0') << std::setw(2) << (int)utc.hh;
-    oss << std::setfill('0') << std::setw(2) << (int)utc.mm;
-    oss << std::setfill('0') << std::setw(2) << (int)utc.ss;
-    return oss.str();
-}
-
-std::string NmeaForwarder::formatDate(const Navigation& navigation)
-{
-    const auto& date = navigation.pvt.date;
-    if (!date.valid)
-        return "";
-    
-    std::ostringstream oss;
-    oss << std::setfill('0') << std::setw(2) << (int)date.day;
-    oss << std::setfill('0') << std::setw(2) << (int)date.month;
-    oss << std::setfill('0') << std::setw(2) << (date.year % 100);
-    return oss.str();
 }
 
 }  // JimmyPaputto
