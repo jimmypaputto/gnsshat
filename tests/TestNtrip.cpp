@@ -922,6 +922,8 @@ TEST_F(NtripSourcetableTest, FetchFromLocalCaster)
     auto entries = NtripClient::fetchSourcetable("127.0.0.1", port, "", "", 3000);
     ASSERT_GE(entries.size(), 1u);
     EXPECT_EQ(entries[0].mountpoint, "GNSS");
+    EXPECT_DOUBLE_EQ(entries[0].latitude, 52.0);
+    EXPECT_DOUBLE_EQ(entries[0].longitude, 13.0);
 
     caster.stop();
 }

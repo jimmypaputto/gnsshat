@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Python gave negative `elevation`, `ofs_i`, `ofs_q` and `temperature_c` as
   positive numbers on ARM, e.g. 246 for -10, because CPython reads `T_BYTE` as
   plain `char`. These members are now signed 16-bit
+- NTRIP `fetchSourcetable()` gave 0 as the latitude and the latitude as the
+  longitude, in C++, C and Python. It now reads them from the right STR fields
 - NMEA ZDA had an extra empty field while the date was not valid. It now
   always has three date fields
 
