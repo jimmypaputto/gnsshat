@@ -3339,17 +3339,21 @@ static PyObject* GnssHat_get_mon_ver(GnssHat* self, PyObject* args)
 static PyObject* GnssHat_wait_and_get_fresh_navigation(GnssHat* self, PyObject* args)
 {
     CHECK_HAT(self);
-    /* The epoch is read in the same call that waits for it: read in a second
-     * call, after taking the GIL back, it may already be the next one. */
+    /* The epoch is read before the GIL is taken back: read after that, it may
+     * already be the next one. */
     jp_gnss_navigation_t nav;
     while (true)
     {
         jp_gnss_wait_result_t result;
+        bool nav_read = false;
         HAT_CALL_NOGIL(self,
-            result = jp_gnss_hat_wait_for_navigation(self->hat, &nav, WAIT_SLICE_MS));
-        if (result == JP_GNSS_WAIT_READY)
+            result = jp_gnss_hat_wait_for_event(
+                self->hat, JP_GNSS_HAT_EVENT_NAVIGATION, WAIT_SLICE_MS);
+            if (result == JP_GNSS_WAIT_READY)
+                nav_read = jp_gnss_hat_get_navigation(self->hat, &nav));
+        if (nav_read)
             return convert_navigation_to_python(&nav);
-        if (result == JP_GNSS_WAIT_STOPPED)
+        if (result != JP_GNSS_WAIT_TIMEOUT)
             Py_RETURN_NONE;
 
         if (PyErr_CheckSignals() != 0)

@@ -609,18 +609,11 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat);
 /* Blocks until the next `event` like the waits above, but for at most
  * `timeout_ms`, for code that has work to do between waits, e.g. a language
  * binding running signal handlers. READY: read the data with
- * jp_gnss_hat_get_time_mark(); for navigation use
- * jp_gnss_hat_wait_for_navigation(), which reads it too. STOPPED: the
+ * jp_gnss_hat_get_navigation() or jp_gnss_hat_get_time_mark(). STOPPED: the
  * event will never come, in the same cases in which the waits above return
  * false. */
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     jp_gnss_hat_event_t event, uint32_t timeout_ms);
-/* jp_gnss_hat_wait_for_event() for JP_GNSS_HAT_EVENT_NAVIGATION that on READY
- * also fills `navigation` with the epoch that ended the wait, read before the
- * call returns. A separate jp_gnss_hat_get_navigation() can run late, e.g.
- * behind the Python GIL, and return a newer epoch. */
-jp_gnss_wait_result_t jp_gnss_hat_wait_for_navigation(jp_gnss_hat_t* hat,
-    jp_gnss_navigation_t* navigation, uint32_t timeout_ms);
 
 bool jp_gnss_hat_get_time_mark(jp_gnss_hat_t* hat,
     jp_gnss_time_mark_t* time_mark);

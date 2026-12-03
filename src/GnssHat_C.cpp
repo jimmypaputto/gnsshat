@@ -974,24 +974,6 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat)
     return hat->instance->timepulse();
 }
 
-jp_gnss_wait_result_t jp_gnss_hat_wait_for_navigation(jp_gnss_hat_t* hat,
-    jp_gnss_navigation_t* navigation, uint32_t timeout_ms)
-{
-    if (!hat || !navigation || !hat->instance)
-        return JP_GNSS_WAIT_STOPPED;
-
-    switch (hat->instance->waitForEvent(
-        EHatEvent::Navigation, std::chrono::milliseconds(timeout_ms)))
-    {
-        case EWaitResult::Ready:
-            *navigation = convert_navigation(hat->instance->navigation());
-            return JP_GNSS_WAIT_READY;
-        case EWaitResult::Timeout: return JP_GNSS_WAIT_TIMEOUT;
-        case EWaitResult::Stopped: return JP_GNSS_WAIT_STOPPED;
-    }
-    return JP_GNSS_WAIT_STOPPED;
-}
-
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     jp_gnss_hat_event_t event, uint32_t timeout_ms)
 {

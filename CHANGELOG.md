@@ -11,9 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `iTOW` in `PositionVelocityTime` and `DilutionOverPrecision`, and the
   signed `nano` of the UTC time, in C++, C and Python. `iTOW` identifies the
   navigation epoch and `nano` gives the fraction of its second
-- `jp_gnss_hat_wait_for_navigation()`, a navigation wait with a timeout that
-  also returns the epoch that ended it. It is for callers that cannot block
-  indefinitely, such as language bindings
 
 ### Changed
 - The C structs `jp_gnss_position_velocity_time_t`, `jp_gnss_utc_time_t` and
@@ -33,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   UBX-NAV-PVT `valid` field. They now come from validDate and validTime
 - Python `wait_and_get_fresh_navigation()` could return a newer epoch than the
   one that ended the wait, and the same epoch again on the next call. The
-  epoch is now read inside the wait, before the GIL is taken back
+  epoch is now read right after the wait, before the GIL is taken back
 - NMEA ZDA had an extra empty field while the date was not valid. It now
   always has three date fields
 

@@ -88,13 +88,6 @@ TEST(CApi, WaitForEventWithoutHatIsStopped)
     );
 }
 
-TEST(CApi, WaitForNavigationWithoutHatIsStopped)
-{
-    jp_gnss_navigation_t navigation{};
-    EXPECT_EQ(jp_gnss_hat_wait_for_navigation(nullptr, &navigation, 1),
-        JP_GNSS_WAIT_STOPPED);
-}
-
 // Requires a real HAT, so it only runs with GNSSHAT_HW_TESTS set.
 TEST(CApi, WaitForEventTimesOutThenStops)
 {
@@ -111,17 +104,12 @@ TEST(CApi, WaitForEventTimesOutThenStops)
         jp_gnss_hat_wait_for_event(hat, JP_GNSS_HAT_EVENT_NAVIGATION, 20),
         JP_GNSS_WAIT_TIMEOUT
     );
-    jp_gnss_navigation_t navigation{};
-    EXPECT_EQ(jp_gnss_hat_wait_for_navigation(hat, &navigation, 20),
-        JP_GNSS_WAIT_TIMEOUT);
 
     jp_gnss_hat_shutdown(hat);
     EXPECT_EQ(
         jp_gnss_hat_wait_for_event(hat, JP_GNSS_HAT_EVENT_NAVIGATION, 20),
         JP_GNSS_WAIT_STOPPED
     );
-    EXPECT_EQ(jp_gnss_hat_wait_for_navigation(hat, &navigation, 20),
-        JP_GNSS_WAIT_STOPPED);
 
     jp_gnss_hat_destroy(hat);
 }
