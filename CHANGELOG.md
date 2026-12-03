@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Python `wait_and_get_fresh_navigation()` could return a newer epoch than the
   one that ended the wait, and the same epoch again on the next call. The
   epoch is now read right after the wait, before the GIL is taken back
+- Python gave negative `elevation`, `ofs_i`, `ofs_q` and `temperature_c` as
+  positive numbers on ARM, e.g. 246 for -10, because CPython reads `T_BYTE` as
+  plain `char`. These members are now signed 16-bit
 - NMEA ZDA had an extra empty field while the date was not valid. It now
   always has three date fields
 

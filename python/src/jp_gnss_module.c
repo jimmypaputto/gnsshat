@@ -126,9 +126,9 @@ typedef struct
     uint16_t noise_per_ms;
     float agc_monitor;
     float cw_interference_suppression_level;
-    int8_t ofs_i;
+    short ofs_i;  /* T_BYTE is unsigned on ARM */
     uint8_t mag_i;
-    int8_t ofs_q;
+    short ofs_q;  /* T_BYTE is unsigned on ARM */
     uint8_t mag_q;
     uint8_t gnss_band;
 } RfBlock;
@@ -149,7 +149,7 @@ typedef struct
     uint16_t notice_count;
     uint16_t warn_count;
     uint16_t error_count;
-    int8_t temperature_c;
+    short temperature_c;  /* T_BYTE is unsigned on ARM */
 } SystemHealth;
 
 typedef struct
@@ -202,7 +202,7 @@ typedef struct
     int gnss_id;
     uint8_t sv_id;
     uint8_t cno;
-    int8_t elevation;
+    short elevation;  /* T_BYTE is unsigned on ARM */
     int16_t azimuth;
     int quality;
     PyObject* used_in_fix;
@@ -624,7 +624,7 @@ static PyMemberDef RfBlock_members[] = {
     },
     {
         "ofs_i",
-        T_BYTE,
+        T_SHORT,
         offsetof(RfBlock, ofs_i),
         0,
         "I offset"
@@ -638,7 +638,7 @@ static PyMemberDef RfBlock_members[] = {
     },
     {
         "ofs_q",
-        T_BYTE,
+        T_SHORT,
         offsetof(RfBlock, ofs_q),
         0,
         "Q offset"
@@ -762,7 +762,7 @@ static PyMemberDef SystemHealth_members[] = {
         "Warning count"},
     {"error_count",    T_USHORT, offsetof(SystemHealth, error_count),    0,
         "Error count"},
-    {"temperature_c",  T_BYTE,   offsetof(SystemHealth, temperature_c),  0,
+    {"temperature_c",  T_SHORT,  offsetof(SystemHealth, temperature_c),  0,
         "Internal temperature [\xc2\xb0""C]"},
     {NULL}
 };
@@ -1043,7 +1043,7 @@ static PyMemberDef SatelliteInfo_members[] = {
     },
     {
         "elevation",
-        T_BYTE,
+        T_SHORT,
         offsetof(SatelliteInfo, elevation),
         0,
         "Elevation in degrees (-90..90)"
