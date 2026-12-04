@@ -1,5 +1,5 @@
 {
-    "measurement_rate_hz": 25,
+    "measurement_rate_hz": 5,
     "dynamic_model": "STATIONARY",
     "geofencing": null,
     "timepulse_pin_config": {

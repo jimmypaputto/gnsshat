@@ -122,6 +122,13 @@ def print_config_summary(config: Dict[str, Any]) -> None:
     dm = config.get('dynamic_model', 'N/A')
     print(f"  Dynamic Model: {_enum_name(gnsshat.DynamicModel, dm)}")
 
+    constellations = config.get('constellations')
+    if constellations:
+        off = [name for name, used in constellations.items() if not used]
+        print(f"  Constellations: without {', '.join(off) or 'none'}")
+    else:
+        print("  Constellations: all")
+
     geofencing = config.get('geofencing')
     if geofencing:
         fence_count = len(geofencing.get('geofences', []))

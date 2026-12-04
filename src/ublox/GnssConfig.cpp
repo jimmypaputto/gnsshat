@@ -4,13 +4,106 @@
 
 #include "ublox/GnssConfig.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstdio>
+#include <span>
+#include <string>
 
 #include "common/Utils.hpp"
 
 
 namespace JimmyPaputto
 {
+
+namespace
+{
+
+// The systems that the data sheets list in their rate tables. QZSS and SBAS
+// are in there with GPS, so they make no difference.
+constexpr uint8_t sysGps     = 1 << 0;
+constexpr uint8_t sysGalileo = 1 << 1;
+constexpr uint8_t sysBeidou  = 1 << 2;
+constexpr uint8_t sysGlonass = 1 << 3;
+
+struct RateLimit
+{
+    uint8_t systems;
+    uint16_t pvt_Hz;
+    uint16_t rtk_Hz;
+};
+
+// NEO-M9N-00B data sheet (UBX-19014285 R08), tables 1 and 2.
+constexpr std::array<RateLimit, 1> m9nRateLimits {{
+    { sysGps | sysGalileo | sysBeidou | sysGlonass, 25, 25 },
+}};
+
+// NEO-F9P-15B data sheet (UBX-22021920 R04), table 2.
+constexpr std::array<RateLimit, 6> f9pRateLimits {{
+    { sysGps | sysGalileo | sysBeidou | sysGlonass, 7, 7 },
+    { sysGps | sysGalileo | sysBeidou, 8, 8 },
+    { sysGps | sysGalileo, 14, 14 },
+    { sysGps | sysGlonass, 20, 15 },
+    { sysGps | sysBeidou, 11, 10 },
+    { sysGps, 25, 25 },
+}};
+
+// NEO-F10T data sheet (UBX-22022576 R06), table 3.
+constexpr std::array<RateLimit, 4> f10tRateLimits {{
+    { sysGps | sysGalileo | sysBeidou, 8, 8 },
+    { sysGps | sysGalileo, 8, 8 },
+    { sysGps | sysBeidou, 8, 8 },
+    { sysGps, 10, 10 },
+}};
+
+std::span<const RateLimit> rateLimits(const EUbloxModule module)
+{
+    switch (module)
+    {
+        case EUbloxModule::M9N:  return m9nRateLimits;
+        case EUbloxModule::F9P:  return f9pRateLimits;
+        case EUbloxModule::F10T: return f10tRateLimits;
+    }
+    return {};
+}
+
+const char* moduleName(const EUbloxModule module)
+{
+    switch (module)
+    {
+        case EUbloxModule::M9N:  return "NEO-M9N";
+        case EUbloxModule::F9P:  return "NEO-F9P";
+        case EUbloxModule::F10T: return "NEO-F10T";
+    }
+    return "module";
+}
+
+uint8_t majorSystems(const GnssConfig::Constellations& constellations)
+{
+    return (constellations.gps ? sysGps : 0)
+        | (constellations.galileo ? sysGalileo : 0)
+        | (constellations.beidou ? sysBeidou : 0)
+        | (constellations.glonass ? sysGlonass : 0);
+}
+
+std::string names(const GnssConfig::Constellations& constellations)
+{
+    std::string result;
+    const auto add = [&result](const bool used, const char* name) {
+        if (!used)
+            return;
+        if (!result.empty())
+            result += '+';
+        result += name;
+    };
+    add(constellations.gps, "GPS");
+    add(constellations.galileo, "Galileo");
+    add(constellations.beidou, "BeiDou");
+    add(constellations.glonass, "GLONASS");
+    return result;
+}
+
+}  // namespace
 
 bool checkMeasurementRate(const uint16_t measurementRate)
 {
@@ -21,6 +114,103 @@ bool checkMeasurementRate(const uint16_t measurementRate)
             "[GnssConfig] Invalid measurement rate: %d, "
             "should be 1 - 25 Hz\r\n",
             measurementRate
+        );
+        return false;
+    }
+    return true;
+}
+
+GnssConfig::Constellations constellationsInUse(const EUbloxModule module,
+    const std::optional<GnssConfig::Constellations>& constellations)
+{
+    if (constellations.has_value())
+        return *constellations;
+
+    GnssConfig::Constellations all{};
+    all.glonass = module != EUbloxModule::F10T;
+    return all;
+}
+
+bool checkConstellations(const EUbloxModule module,
+    const std::optional<GnssConfig::Constellations>& constellations)
+{
+    if (!constellations.has_value())
+    {
+        return true;
+    }
+
+    if (majorSystems(*constellations) == 0)
+    {
+        fprintf(
+            stderr,
+            "[GnssConfig] No constellation enabled, at least one of GPS, "
+            "Galileo, BeiDou and GLONASS is needed\r\n"
+        );
+        return false;
+    }
+
+    if ((constellations->qzss || constellations->sbas) && !constellations->gps)
+    {
+        fprintf(
+            stderr,
+            "[GnssConfig] QZSS and SBAS need GPS - disable them too\r\n"
+        );
+        return false;
+    }
+
+    if (constellations->glonass && module == EUbloxModule::F10T)
+    {
+        fprintf(
+            stderr,
+            "[GnssConfig] GLONASS is not supported on this HAT - disable it\r\n"
+        );
+        return false;
+    }
+
+    return true;
+}
+
+uint16_t maxMeasurementRate_Hz(const EUbloxModule module,
+    const GnssConfig& config)
+{
+    const auto systems = majorSystems(
+        constellationsInUse(module, config.constellations)
+    );
+
+    // Fewer systems are less work, so a combination missing from the table
+    // can run as fast as the fastest listed one that contains it.
+    uint16_t limit_Hz = 0;
+    for (const auto& row : rateLimits(module))
+    {
+        if ((row.systems & systems) != systems)
+            continue;
+        limit_Hz = std::max(
+            limit_Hz, config.rtk.has_value() ? row.rtk_Hz : row.pvt_Hz
+        );
+    }
+    return limit_Hz;
+}
+
+bool checkMeasurementRate(const EUbloxModule module, const GnssConfig& config)
+{
+    if (!checkMeasurementRate(config.measurementRate_Hz))
+    {
+        return false;
+    }
+
+    const auto limit_Hz = maxMeasurementRate_Hz(module, config);
+    if (config.measurementRate_Hz > limit_Hz)
+    {
+        const auto inUse = constellationsInUse(module, config.constellations);
+        fprintf(
+            stderr,
+            "[GnssConfig] Invalid measurement rate: %u Hz, %s with %s%s "
+            "allows up to %u Hz\r\n",
+            static_cast<unsigned>(config.measurementRate_Hz),
+            moduleName(module),
+            names(inUse).c_str(),
+            config.rtk.has_value() ? " and RTK" : "",
+            static_cast<unsigned>(limit_Hz)
         );
         return false;
     }

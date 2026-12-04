@@ -6,6 +6,7 @@
 #include <csignal>
 #include <cstdio>
 #include <memory>
+#include <string_view>
 #include <thread>
 
 #include <jimmypaputto/GnssHat.hpp>
@@ -100,6 +101,26 @@ GnssConfig createDefaultConfig()
     };
 }
 
+// Turns on the named constellation. Returns false if there is no such name.
+bool enable(GnssConfig::Constellations& constellations, std::string_view name)
+{
+    if (name == "gps")
+        constellations.gps = true;
+    else if (name == "galileo")
+        constellations.galileo = true;
+    else if (name == "beidou")
+        constellations.beidou = true;
+    else if (name == "glonass")
+        constellations.glonass = true;
+    else if (name == "qzss")
+        constellations.qzss = true;
+    else if (name == "sbas")
+        constellations.sbas = true;
+    else
+        return false;
+    return true;
+}
+
 std::thread signalsHandler(IGnssHat& ubxHat)
 {
     sigset_t signals;
@@ -118,11 +139,35 @@ std::thread signalsHandler(IGnssHat& ubxHat)
     });
 }
 
-auto main() -> int
+// The arguments are the constellations to use, e.g. "gps galileo". Without
+// arguments the receiver uses all of them.
+auto main(int argc, char* argv[]) -> int
 {
+    auto config = createDefaultConfig();
+    if (argc > 1)
+    {
+        config.constellations = GnssConfig::Constellations {
+            .gps = false,
+            .galileo = false,
+            .beidou = false,
+            .glonass = false,
+            .qzss = false,
+            .sbas = false
+        };
+        for (int i = 1; i < argc; ++i)
+        {
+            if (!enable(*config.constellations, argv[i]))
+            {
+                printf("Unknown constellation: %s, use gps, galileo, beidou, "
+                    "glonass, qzss or sbas\r\n", argv[i]);
+                return -1;
+            }
+        }
+    }
+
     std::unique_ptr<IGnssHat> ubxHat(IGnssHat::create());
     ubxHat->softResetUbloxSom_HotStart();
-    const bool isStartupDone = ubxHat->start(createDefaultConfig());
+    const bool isStartupDone = ubxHat->start(config);
     if (!isStartupDone)
     {
         printf("Failed to start GNSS\r\n");

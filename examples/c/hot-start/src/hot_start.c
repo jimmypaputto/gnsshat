@@ -18,7 +18,7 @@ jp_gnss_gnss_config_t create_config()
     jp_gnss_gnss_config_t config;
     jp_gnss_gnss_config_init(&config);
 
-    config.measurement_rate_hz = 10;
+    config.measurement_rate_hz = 5;
     config.dynamic_model = JP_GNSS_DYNAMIC_MODEL_STATIONARY;
 
     config.timepulse_pin_config.active = true;

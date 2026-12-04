@@ -360,12 +360,56 @@ Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `measurementRate_Hz` | `uint16_t` | GNSS measurement rate, 1--25 Hz |
+| `measurementRate_Hz` | `uint16_t` | GNSS measurement rate, 1--25 Hz. The limit depends on the HAT and the constellations, see [Measurement rate limits](#measurement-rate-limits) |
 | `dynamicModel` | `EDynamicModel` | Receiver motion model (Portable, Stationary, Pedestrian, Automotive, Sea, Airborne1G/2G/4G, Wrist, Bike, Mower, Escooter) |
 | `timepulsePinConfig` | `TimepulsePinConfig` | Time pulse output on GPIO 5: enable/disable, frequency, pulse width (0.0--0.99), polarity, optional separate pulse config when no fix |
 | `geofencing` | `optional` | Up to 4 geofences (lat, lon, radius), confidence level (0--5 sigma), optional PIO pin polarity. **Not supported on TIME HAT** |
 | `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA). **Only for RTK HAT** |
 | `timing` | `optional` | Timing configuration for TIME HAT. Contains `enableTimeMark` (bool, enable UBX-TIM-TM2) and optional `timeBase` (Survey-In or Fixed Position for improved time accuracy). **Only for TIME HAT** |
+| `constellations` | `optional` | Satellite systems the receiver uses: `gps`, `galileo`, `beidou`, `glonass`, `qzss`, `sbas` (bools, all `true` by default). Not set: all the systems of the HAT. See [Constellations](#constellations) |
+
+### Constellations
+
+```cpp
+// C++ -- without BeiDou and GLONASS
+config.constellations = GnssConfig::Constellations {
+    .beidou = false,
+    .glonass = false
+};
+```
+
+```c
+// C -- jp_gnss_gnss_config_init() leaves every system on
+config.has_constellations = true;
+config.constellations.beidou = false;
+config.constellations.glonass = false;
+```
+
+```python
+# Python -- a system that is not named stays on
+config['constellations'] = {'beidou': False, 'glonass': False}
+```
+
+- At least one of GPS, Galileo, BeiDou and GLONASS must be on
+- QZSS and SBAS need GPS, so turn them off together with it
+- The TIME HAT has no GLONASS: leave `constellations` not set, or set `glonass` to `false`
+- An RTK base sends the RTCM messages only of the constellations it uses
+- When the choice changes, the receiver restarts its GNSS part: `start()` takes about half a second longer and the fix is lost for a moment
+
+### Measurement rate limits
+
+`start()` rejects a rate above the one in the u-blox data sheet:
+
+| Constellations | L1 HAT (NEO-M9N) | L1/L5 RTK HAT (NEO-F9P) | L1/L5 TIME HAT (NEO-F10T) |
+|----------------|------------------|-------------------------|---------------------------|
+| All of the HAT | 25 Hz | 7 Hz | 8 Hz |
+| GPS + Galileo + BeiDou | 25 Hz | 8 Hz | 8 Hz |
+| GPS + Galileo | 25 Hz | 14 Hz | 8 Hz |
+| GPS + BeiDou | 25 Hz | 11 Hz (10 Hz with `rtk`) | 8 Hz |
+| GPS + GLONASS | 25 Hz | 20 Hz (15 Hz with `rtk`) | -- |
+| GPS | 25 Hz | 25 Hz | 10 Hz |
+
+QZSS and SBAS do not change the limit. A combination that is not in the table has the highest limit among the rows that contain it, e.g. Galileo + BeiDou has the one of GPS + Galileo + BeiDou.
 
 ## Navigation Data
 
@@ -509,7 +553,7 @@ journalctl -u gnsshat-rtk-base -f
 | Directory | Language | Description |
 |-----------|----------|-------------|
 | `examples/cpp/print-navigation` | C++ | Print position, speed, time, fix info |
-| `examples/cpp/print-satellites` | C++ | Per-satellite table with signal quality |
+| `examples/cpp/print-satellites` | C++ | Per-satellite table with signal quality, constellations chosen on the command line |
 | `examples/cpp/geofencing` | C++ | Configure and monitor geofences |
 | `examples/cpp/jamming-detector` | C++ | RF interference monitoring |
 | `examples/cpp/timepulse-interrupt` | C++ | Timepulse synchronization |

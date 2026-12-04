@@ -19,6 +19,165 @@ TEST(MeasurementRate, InvalidValues)
     EXPECT_FALSE(checkMeasurementRate(100));
 }
 
+namespace
+{
+
+GnssConfig configWith(const GnssConfig::Constellations& constellations,
+    const uint16_t rate_Hz, const bool rtk = false)
+{
+    GnssConfig config{};
+    config.measurementRate_Hz = rate_Hz;
+    config.constellations = constellations;
+    if (rtk)
+        config.rtk = RtkConfig{ .mode = ERtkMode::Rover, .base = std::nullopt };
+    return config;
+}
+
+constexpr GnssConfig::Constellations gpsOnly {
+    .gps = true, .galileo = false, .beidou = false,
+    .glonass = false, .qzss = true, .sbas = true
+};
+constexpr GnssConfig::Constellations everything {};
+
+// GPS, Galileo, BeiDou, GLONASS
+constexpr GnssConfig::Constellations systems(const bool gps, const bool galileo,
+    const bool beidou, const bool glonass)
+{
+    return {
+        .gps = gps, .galileo = galileo, .beidou = beidou, .glonass = glonass,
+        .qzss = gps, .sbas = gps
+    };
+}
+
+}  // namespace
+
+TEST(Constellations, NulloptMeansAllOfTheModule)
+{
+    EXPECT_TRUE(checkConstellations(EUbloxModule::M9N, std::nullopt));
+    EXPECT_TRUE(checkConstellations(EUbloxModule::F9P, std::nullopt));
+    EXPECT_TRUE(checkConstellations(EUbloxModule::F10T, std::nullopt));
+
+    EXPECT_TRUE(constellationsInUse(EUbloxModule::M9N, std::nullopt).glonass);
+    EXPECT_TRUE(constellationsInUse(EUbloxModule::F9P, std::nullopt).glonass);
+    EXPECT_FALSE(constellationsInUse(EUbloxModule::F10T, std::nullopt).glonass);
+    EXPECT_TRUE(constellationsInUse(EUbloxModule::F10T, std::nullopt).beidou);
+}
+
+TEST(Constellations, AnEmptyChoiceIsRejected)
+{
+    EXPECT_FALSE(checkConstellations(
+        EUbloxModule::M9N, systems(false, false, false, false)));
+}
+
+TEST(Constellations, AnyOneOfTheMajorSystemsIsEnough)
+{
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(true, false, false, false)));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(false, true, false, false)));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(false, false, true, false)));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(false, false, false, true)));
+}
+
+TEST(Constellations, QzssAndSbasNeedGps)
+{
+    GnssConfig::Constellations constellations =
+        systems(false, true, false, false);
+    constellations.qzss = true;
+    EXPECT_FALSE(checkConstellations(EUbloxModule::M9N, constellations));
+
+    constellations.qzss = false;
+    constellations.sbas = true;
+    EXPECT_FALSE(checkConstellations(EUbloxModule::M9N, constellations));
+}
+
+TEST(Constellations, QzssAndSbasCanBeLeftOut)
+{
+    GnssConfig::Constellations constellations = everything;
+    constellations.qzss = false;
+    constellations.sbas = false;
+    EXPECT_TRUE(checkConstellations(EUbloxModule::M9N, constellations));
+}
+
+TEST(Constellations, GlonassIsRejectedOnTheTimeHat)
+{
+    EXPECT_FALSE(checkConstellations(EUbloxModule::F10T, everything));
+    EXPECT_TRUE(checkConstellations(EUbloxModule::F9P, everything));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::F10T, systems(true, true, true, false)));
+}
+
+TEST(MeasurementRateLimit, M9NRunsAt25HzWithAnyConstellations)
+{
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::M9N,
+        configWith(everything, 1)), 25);
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::M9N,
+        configWith(gpsOnly, 1)), 25);
+}
+
+TEST(MeasurementRateLimit, F9PFollowsItsDataSheet)
+{
+    struct Row
+    {
+        GnssConfig::Constellations constellations;
+        uint16_t pvt_Hz;
+        uint16_t rtk_Hz;
+    };
+    const Row rows[] = {
+        { systems(true, true, true, true), 7, 7 },
+        { systems(true, true, true, false), 8, 8 },
+        { systems(true, true, false, false), 14, 14 },
+        { systems(true, false, false, true), 20, 15 },
+        { systems(true, false, true, false), 11, 10 },
+        { systems(true, false, false, false), 25, 25 }
+    };
+    for (const auto& row : rows)
+    {
+        EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F9P,
+            configWith(row.constellations, 1)), row.pvt_Hz);
+        EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F9P,
+            configWith(row.constellations, 1, true)), row.rtk_Hz);
+    }
+}
+
+TEST(MeasurementRateLimit, AnUnlistedCombinationTakesTheBestListedOneContainingIt)
+{
+    // GLONASS with Galileo: only GPS+Galileo+BeiDou+GLONASS contains both.
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F9P,
+        configWith(systems(false, true, false, true), 1)), 7);
+    // GLONASS alone: GPS+GLONASS.
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F9P,
+        configWith(systems(false, false, false, true), 1)), 20);
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F9P,
+        configWith(systems(false, false, false, true), 1, true)), 15);
+}
+
+TEST(MeasurementRateLimit, F10TFollowsItsDataSheet)
+{
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F10T, GnssConfig{}), 8);
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F10T,
+        configWith(systems(true, true, true, false), 1)), 8);
+    EXPECT_EQ(maxMeasurementRate_Hz(EUbloxModule::F10T,
+        configWith(systems(true, false, false, false), 1)), 10);
+}
+
+TEST(MeasurementRateLimit, TheLimitIsTheLastValidRate)
+{
+    EXPECT_TRUE(checkMeasurementRate(EUbloxModule::F9P,
+        configWith(everything, 7)));
+    EXPECT_FALSE(checkMeasurementRate(EUbloxModule::F9P,
+        configWith(everything, 8)));
+
+    EXPECT_TRUE(checkMeasurementRate(EUbloxModule::F9P,
+        configWith(gpsOnly, 25)));
+    EXPECT_FALSE(checkMeasurementRate(EUbloxModule::F9P,
+        configWith(gpsOnly, 26)));
+    EXPECT_FALSE(checkMeasurementRate(EUbloxModule::F9P,
+        configWith(gpsOnly, 0)));
+}
+
 TEST(GeofencingValidation, NulloptIsValid)
 {
     EXPECT_TRUE(checkGeofencing(std::nullopt));

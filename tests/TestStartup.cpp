@@ -174,8 +174,201 @@ std::optional<std::chrono::nanoseconds> idleAfterValset(
     return std::nullopt;
 }
 
+// The bytes the receiver was told to store under the key.
+std::vector<uint8_t> storedValue(const FakeReceiver& receiver,
+    const uint32_t key)
+{
+    const auto it = receiver.values.find(key);
+    return it == receiver.values.end() ? std::vector<uint8_t>{} : it->second;
+}
+
+// Runs the M9N startup on the fake receiver with the given config.
+class M9NStartupRun
+{
+public:
+    explicit M9NStartupRun(const GnssConfig& config)
+    :   configRegistry(config),
+        parser(configRegistry, navigationStore, timeMarkNotifier),
+        startup(receiver, configRegistry, parser)
+    {
+        result = startup.execute();
+    }
+
+    UbloxConfigRegistry configRegistry;
+    NavigationStore navigationStore;
+    Notifier timeMarkNotifier;
+    UbxParser parser;
+    FakeReceiver receiver;
+    M9NStartup startup;
+    bool result;
+};
+
+// Runs the F9P startup on the fake receiver with the given config.
+class F9PStartupRun
+{
+public:
+    explicit F9PStartupRun(const GnssConfig& config)
+    :   configRegistry(config),
+        parser(configRegistry, navigationStore, timeMarkNotifier),
+        startup(receiver, configRegistry, parser)
+    {
+        result = startup.execute();
+    }
+
+    UbloxConfigRegistry configRegistry;
+    NavigationStore navigationStore;
+    Notifier timeMarkNotifier;
+    UbxParser parser;
+    FakeReceiver receiver;
+    F9PStartup startup;
+    bool result;
+};
+
+// The F10T startup talks to a UartDriver, so only what it prepares is looked at.
+class PreparedF10TStartup final : public F10TStartup
+{
+public:
+    using F10TStartup::F10TStartup;
+    using StartupBase::constellationKeys_;
+    using StartupBase::getExpectedValue;
+};
+
+GnssConfig rtkBase(const GnssConfig::Constellations& constellations)
+{
+    GnssConfig config = oneHertz();
+    config.constellations = constellations;
+    config.rtk = RtkConfig {
+        .mode = ERtkMode::Base,
+        .base = BaseConfig { .mode = BaseConfig::SurveyIn { 60, 2.0 } }
+    };
+    return config;
+}
+
 }  // namespace
 
+
+TEST(StartupConstellations, AreAllOnUnlessTheConfigChooses)
+{
+    M9NStartupRun run { oneHertz() };
+
+    ASSERT_TRUE(run.result);
+    for (const auto key : {
+        UbxCfgKeys::CFG_SIGNAL_GPS_ENA, UbxCfgKeys::CFG_SIGNAL_SBAS_ENA,
+        UbxCfgKeys::CFG_SIGNAL_GAL_ENA, UbxCfgKeys::CFG_SIGNAL_BDS_ENA,
+        UbxCfgKeys::CFG_SIGNAL_QZSS_ENA, UbxCfgKeys::CFG_SIGNAL_GLO_ENA
+    })
+    {
+        EXPECT_EQ(storedValue(run.receiver, key), std::vector<uint8_t>{ 1 })
+            << std::hex << key;
+    }
+}
+
+TEST(StartupConstellations, TurnsOffTheOnesLeftOut)
+{
+    GnssConfig config = oneHertz();
+    config.constellations = GnssConfig::Constellations {
+        .gps = true, .galileo = true, .beidou = false,
+        .glonass = false, .qzss = false, .sbas = true
+    };
+    M9NStartupRun run { config };
+
+    ASSERT_TRUE(run.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_GPS_ENA), on);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_GAL_ENA), on);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_SBAS_ENA), on);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_BDS_ENA), off);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_GLO_ENA), off);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_QZSS_ENA), off);
+}
+
+TEST(StartupConstellations, RestoresASystemThatWasSavedAsOffInFlash)
+{
+    StartupHarness hat;
+    hat.receiver.values[UbxCfgKeys::CFG_SIGNAL_GLO_ENA] = { 0 };
+    M9NStartup startup { hat.receiver, hat.configRegistry, hat.parser };
+
+    EXPECT_TRUE(startup.execute());
+
+    EXPECT_EQ(storedValue(hat.receiver, UbxCfgKeys::CFG_SIGNAL_GLO_ENA),
+        std::vector<uint8_t>{ 1 });
+}
+
+TEST(StartupConstellations, TheF10TDoesNotTouchGlonass)
+{
+    GnssConfig config = oneHertz();
+    UbloxConfigRegistry configRegistry { config };
+    NavigationStore store;
+    Notifier timeMark;
+    UbxParser parser { configRegistry, store, timeMark };
+    FakeReceiver receiver;
+    PreparedF10TStartup startup { receiver, configRegistry, parser };
+
+    EXPECT_EQ(startup.constellationKeys_.size(), 5u);
+    EXPECT_TRUE(std::ranges::find(startup.constellationKeys_,
+        UbxCfgKeys::CFG_SIGNAL_GLO_ENA) == startup.constellationKeys_.end());
+    EXPECT_EQ(startup.getExpectedValue(UbxCfgKeys::CFG_SIGNAL_BDS_ENA),
+        std::vector<uint8_t>{ 1 });
+}
+
+TEST(StartupConstellations, ABaseSendsRtcmOnlyForTheSystemsItUses)
+{
+    F9PStartupRun run { rtkBase({
+        .gps = true, .galileo = false, .beidou = false,
+        .glonass = true, .qzss = true, .sbas = true
+    }) };
+
+    ASSERT_TRUE(run.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_UART2), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_UART2), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_UART2), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_UART2), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1094_UART2), off);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1097_UART2), off);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_UART2), off);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_UART2), off);
+}
+
+TEST(StartupConstellations, AllBaseMessagesAreSentByDefault)
+{
+    F9PStartupRun run { rtkBase({}) };
+
+    ASSERT_TRUE(run.result);
+    for (const auto key : {
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1094_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_UART2
+    })
+    {
+        EXPECT_EQ(storedValue(run.receiver, key), std::vector<uint8_t>{ 1 });
+    }
+}
+
+TEST(StartupConstellations, TheReceiverGetsTimeToRestartItsGnssSubsystem)
+{
+    StartupHarness hat;
+    hat.receiver.values[UbxCfgKeys::CFG_SIGNAL_GAL_ENA] = { 0 };
+    const std::array keys { UbxCfgKeys::CFG_SIGNAL_GAL_ENA };
+
+    EXPECT_TRUE(hat.startup.configure(keys));
+
+    // The VALSET, and the VALGET that verifies it.
+    const auto& commands = hat.receiver.commands;
+    ASSERT_EQ(commands.size(), 3u);
+    EXPECT_EQ(commands[1].frame[3], 0x8A);
+    EXPECT_GE(commands[2].sentAt - commands[1].sentAt,
+        std::chrono::milliseconds(500));
+}
 
 TEST(Startup, SendsACommandInATransferOfItsOwnSize)
 {

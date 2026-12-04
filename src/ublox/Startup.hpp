@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+#include "ublox/GnssConfig.hpp"
 #include "ublox/ICommDriver.hpp"
 #include "ublox/IUbloxConfigRegistry.hpp"
 #include "ublox/UbxParser.hpp"
@@ -43,6 +44,10 @@ protected:
     // populated so the caller can hand them to configure().
     std::vector<uint32_t> navigationFilters2Registers(
         const std::optional<GnssConfig::NavigationFilters>& filters);
+    // Populates expectedConfigValues_ with the enable of every constellation
+    // that the module has. Returns the keys for configure().
+    std::vector<uint32_t> constellations2Registers(EUbloxModule module,
+        const std::optional<GnssConfig::Constellations>& constellations);
     bool saveCurrentConfigToFlash();
 
     bool configure(std::span<const uint32_t> keys);
@@ -67,6 +72,7 @@ protected:
     UbxParser& ubxParser_;
     std::vector<uint32_t> timepulsePinConfigKeys_;
     std::vector<uint32_t> navigationFilterKeys_;
+    std::vector<uint32_t> constellationKeys_;
     static constexpr uint32_t rxBuffSize = 1024;
     std::vector<uint8_t> rxBuff_;
     std::unordered_map<uint32_t, std::vector<uint8_t>> expectedConfigValues_;

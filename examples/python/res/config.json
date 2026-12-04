@@ -1,5 +1,5 @@
 {
-    "measurement_rate_hz": 20,
+    "measurement_rate_hz": 5,
     "dynamic_model": "PORTABLE",
     "geofencing": {
         "confidence_level": 3,

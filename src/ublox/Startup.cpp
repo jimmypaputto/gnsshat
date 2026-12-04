@@ -214,6 +214,31 @@ std::vector<uint32_t> StartupBase::navigationFilters2Registers(
     return keys;
 }
 
+std::vector<uint32_t> StartupBase::constellations2Registers(
+    const EUbloxModule module,
+    const std::optional<GnssConfig::Constellations>& constellations)
+{
+    using namespace UbxCfgKeys;
+    auto& ecv = StartupBase::expectedConfigValues_;
+
+    // Written even if the config names none: flash may hold an old choice.
+    const auto inUse = constellationsInUse(module, constellations);
+    std::vector<uint32_t> keys;
+    const auto use = [&ecv, &keys](const uint32_t key, const bool enable) {
+        ecv[key] = {static_cast<uint8_t>(enable ? 0x01 : 0x00)};
+        keys.push_back(key);
+    };
+    use(CFG_SIGNAL_GPS_ENA, inUse.gps);
+    use(CFG_SIGNAL_SBAS_ENA, inUse.sbas);
+    use(CFG_SIGNAL_GAL_ENA, inUse.galileo);
+    use(CFG_SIGNAL_BDS_ENA, inUse.beidou);
+    use(CFG_SIGNAL_QZSS_ENA, inUse.qzss);
+    // The F10T has no usable GLONASS signal, so its key stays untouched.
+    if (module != EUbloxModule::F10T)
+        use(CFG_SIGNAL_GLO_ENA, inUse.glonass);
+    return keys;
+}
+
 enum class CFG_UART1_DATABITS : uint8_t
 {
     EIGHT = 0,
@@ -339,6 +364,9 @@ M9NStartup::M9NStartup(ICommDriver& commDriver,
     timepulsePinConfig2Registers(config.timepulsePinConfig);
     navigationFilterKeys_ =
         navigationFilters2Registers(config.navigationFilters);
+    // The F9P has the same constellations.
+    constellationKeys_ =
+        constellations2Registers(EUbloxModule::M9N, config.constellations);
 
     constexpr uint32_t fenceUseKeys[4] = {
         UbxCfgKeys::CFG_GEOFENCE_USE_FENCE1,
@@ -510,6 +538,13 @@ bool M9NStartup::execute()
     if (!result)
     {
         fprintf(stderr, "[Startup] Navigation filter configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(constellationKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Constellation configuration failed\r\n");
         return false;
     }
 
@@ -794,6 +829,18 @@ static bool changesSpiPort(std::span<const uint8_t> valset)
     return false;
 }
 
+// Changing a CFG-SIGNAL item, or the L5 health override, restarts the GNSS
+// subsystem of the receiver.
+static bool restartsGnssSubsystem(
+    const std::vector<ubxmsg::ConfigKeyValue>& values)
+{
+    using namespace UbxCfgKeys;
+    return std::ranges::any_of(values, [](const auto& value) {
+        return groupId(value.key) == groupId(CFG_SIGNAL_GPS_ENA)
+            || groupId(value.key) == groupId(CFG_SIGNAL_L5_HEALTH_OVRD);
+    });
+}
+
 bool StartupBase::awaitAck(std::span<const uint8_t> payload, EUbxMsg msgType)
 {
     bool& ack = configRegistry_.ack()[to_underlying(msgType)];
@@ -1015,6 +1062,13 @@ bool StartupBase::configure(std::span<const uint32_t> keys)
 
         configRegistry_.shouldSaveConfigToFlash(true);
 
+        // u-blox: wait for the acknowledgement and then 0.5 s before the next
+        // command.
+        constexpr auto gnssSubsystemRestartTime =
+            std::chrono::milliseconds(500);
+        if (restartsGnssSubsystem(mismatches))
+            std::this_thread::sleep_for(gnssSubsystemRestartTime);
+
         configRegistry_.clearStoredConfigValues();
 
         if (!awaitAck(serializedPoll, EUbxMsg::UBX_CFG_VALGET))
@@ -1042,6 +1096,8 @@ F10TStartup::F10TStartup(ICommDriver& commDriver,
     timepulsePinConfig2Registers(config.timepulsePinConfig);
     navigationFilterKeys_ =
         navigationFilters2Registers(config.navigationFilters);
+    constellationKeys_ =
+        constellations2Registers(EUbloxModule::F10T, config.constellations);
 
     ecv[UbxCfgKeys::CFG_SIGNAL_GPS_L5_ENA]    = {0x01};
     ecv[UbxCfgKeys::CFG_SIGNAL_L5_HEALTH_OVRD] = {0x01};
@@ -1099,6 +1155,13 @@ bool F10TStartup::execute()
     if (!result)
     {
         fprintf(stderr, "[Startup] L5 signal configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(constellationKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Constellation configuration failed\r\n");
         return false;
     }
 
@@ -1247,6 +1310,34 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
     }
 
     baseConfig2Registers(config.rtk->base.value());
+
+    // A base sends corrections only of the constellations it uses.
+    const auto inUse =
+        constellationsInUse(EUbloxModule::F9P, config.constellations);
+    const auto send = [&ecv](const bool enable,
+        std::initializer_list<uint32_t> keys)
+    {
+        for (const auto key : keys)
+            ecv[key] = {static_cast<uint8_t>(enable ? 0x01 : 0x00)};
+    };
+    using namespace UbxCfgKeys;
+    send(inUse.gps, {
+        CFG_MSGOUT_RTCM_3X_TYPE1074_UART2,
+        CFG_MSGOUT_RTCM_3X_TYPE1077_UART2
+    });
+    send(inUse.glonass, {
+        CFG_MSGOUT_RTCM_3X_TYPE1084_UART2,
+        CFG_MSGOUT_RTCM_3X_TYPE1087_UART2,
+        CFG_MSGOUT_RTCM_3X_TYPE1230_UART2
+    });
+    send(inUse.galileo, {
+        CFG_MSGOUT_RTCM_3X_TYPE1094_UART2,
+        CFG_MSGOUT_RTCM_3X_TYPE1097_UART2
+    });
+    send(inUse.beidou, {
+        CFG_MSGOUT_RTCM_3X_TYPE1124_UART2,
+        CFG_MSGOUT_RTCM_3X_TYPE1127_UART2
+    });
 }
 
 bool F9PStartup::execute()
@@ -1267,10 +1358,6 @@ bool F9PStartup::execute()
         fprintf(stderr, "[Startup] L5 signal configuration failed\r\n");
         return false;
     }
-
-    // required to wait for constellation specific subsystem restart
-    if (configRegistry_.shouldSaveConfigToFlash())
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
     constexpr std::array<uint32_t, 3> spiProtF9PKeys = {
         UbxCfgKeys::CFG_SPIINPROT_RTCM3X,

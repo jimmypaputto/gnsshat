@@ -115,9 +115,11 @@ Satellite visibility and signal quality example demonstrating:
 - Signal quality, C/N0, elevation, azimuth per satellite
 - Used-in-fix and health status
 - Ephemeris, almanac, and DGPS availability counters
+- Choosing the constellations the receiver uses, all of them by default
 
 ```bash
 python print_satellites.py
+python print_satellites.py gps galileo
 ```
 
 ### 10. time_mark.py
