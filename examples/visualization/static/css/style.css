@@ -2424,3 +2424,247 @@ footer {
     font-family: inherit;
     border-bottom: none;
 }
+
+/* ─── Topics (ros2 mode) ──────────────────────────────────────────────── */
+
+.topics-layout {
+    display: grid;
+    grid-template-columns: minmax(180px, 2fr) 5fr;
+    gap: 12px;
+    aspect-ratio: 4 / 3;
+    min-height: 400px;
+}
+
+.topics-list-wrap,
+.topics-view {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.topics-scope {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.topics-list,
+.topic-message {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px;
+}
+
+.topics-group {
+    margin: 10px 4px 4px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.topics-group:first-child {
+    margin-top: 0;
+}
+
+.topics-item {
+    display: block;
+    width: 100%;
+    padding: 6px 8px;
+    text-align: left;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.topics-item:hover {
+    background: var(--border-color);
+}
+
+.topics-item.active {
+    border-color: var(--accent-cyan);
+    background: color-mix(in srgb, var(--accent-cyan) 12%, transparent);
+}
+
+.topics-item.silent .topics-item-name {
+    color: var(--text-secondary);
+}
+
+.topics-item-name,
+.topics-item-type {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.topics-item-name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.topics-item-type {
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}
+
+.topics-view-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.topics-view-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.topic-name {
+    font-weight: 600;
+    color: var(--accent-cyan);
+    line-height: 1.35;
+}
+
+.topic-type,
+.topic-stats {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.topic-stats {
+    min-height: 1.6em;
+    font-variant-numeric: tabular-nums;
+}
+
+#topic-pause.paused {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+    border-color: var(--accent-yellow);
+}
+
+.topic-note {
+    padding: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.topic-note:empty {
+    display: none;
+}
+
+.topic-field,
+.topic-fold > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 2px 4px;
+    font-size: 13px;
+    border-radius: 4px;
+}
+
+.topic-field:hover,
+.topic-fold > summary:hover {
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.topic-fold > summary {
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+}
+
+.topic-fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.topic-fold > summary::before {
+    content: '▸';
+    width: 10px;
+    margin-left: -14px;
+    margin-right: -6px;
+    color: var(--accent-cyan);
+}
+
+.topic-fold[open] > summary::before {
+    content: '▾';
+}
+
+.topic-message {
+    padding-left: 20px;
+}
+
+.topic-fold-body {
+    margin-left: 4px;
+    padding-left: 18px;
+    border-left: 1px solid var(--border-color);
+}
+
+.topic-field-name {
+    flex: none;
+    color: var(--text-secondary);
+    max-width: 60%;
+    overflow-wrap: anywhere;
+}
+
+.topic-field-value {
+    flex: 1;
+    min-width: 0;
+    font-family: monospace;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.topic-field-preview {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.topic-fold[open] > summary > .topic-field-preview {
+    visibility: hidden;
+}
+
+.topic-field-type {
+    flex: none;
+    max-width: 35%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-secondary);
+    opacity: 0.6;
+}
+
+@media (max-width: 768px) {
+    .topics-layout {
+        grid-template-columns: 1fr;
+        aspect-ratio: auto;
+    }
+    .topics-list {
+        max-height: 220px;
+    }
+    .topic-message {
+        min-height: 320px;
+        max-height: 70vh;
+    }
+    .topic-field-type {
+        display: none;
+    }
+}

@@ -1002,7 +1002,7 @@ function initializeSocket() {
         location.reload();
     });
 
-    // Caster status updates (native mode, RTK HAT base only)
+    // Caster status updates (RTK HAT base only)
     socket.on('caster_status', function(data) {
         updateCasterUI(data.state, data.message || null, data.client_count);
     });
@@ -1043,6 +1043,13 @@ function initializeSocket() {
             while (panel.childNodes.length > 200) panel.removeChild(panel.firstChild);
             panel.scrollTop = panel.scrollHeight;
         }
+
+        // Caster clients and the link of the server
+        var clientCount = document.getElementById('caster-client-count');
+        if (clientCount && payload.caster_clients != null) {
+            clientCount.textContent = payload.caster_clients;
+        }
+        syncServerUI(payload.server_state);
 
         // Stats
         var stats = payload.stats || {};
@@ -2432,7 +2439,7 @@ function setupConfigPanel() {
         });
     }
 
-    // NTRIP connect / disconnect buttons (native mode, RTK HAT)
+    // NTRIP connect / disconnect buttons (RTK HAT)
     const ntripConnectBtn = document.getElementById('ntrip-connect-btn');
     const ntripDisconnectBtn = document.getElementById('ntrip-disconnect-btn');
     if (ntripConnectBtn) {
@@ -2471,7 +2478,7 @@ function setupConfigPanel() {
         fetchMountsBtn.addEventListener('click', ntripFetchMountpoints);
     }
 
-    // Caster start / stop buttons (native mode, RTK HAT base)
+    // Caster start / stop buttons (RTK HAT base)
     const casterStartBtn = document.getElementById('caster-start-btn');
     const casterStopBtn = document.getElementById('caster-stop-btn');
     if (casterStartBtn) {
@@ -2479,7 +2486,7 @@ function setupConfigPanel() {
         casterStopBtn.addEventListener('click', casterStop);
     }
 
-    // NtripServer start / stop buttons (native mode, RTK HAT base)
+    // NtripServer start / stop buttons (RTK HAT base)
     const serverStartBtn = document.getElementById('server-start-btn');
     const serverStopBtn = document.getElementById('server-stop-btn');
     if (serverStartBtn) {
@@ -3279,7 +3286,7 @@ async function sendConfig() {
 }
 
 
-// ─── NTRIP Client / Caster (native mode, RTK HAT) ─────────────────────────
+// ─── NTRIP Client / Caster (native and ros2 mode, RTK HAT) ────────────────
 
 function updateNtripPane() {
     // Toggle NTRIP sub-pane sections based on RTK enable + mode from config form
@@ -3576,6 +3583,18 @@ function updateServerUI(status, errorMsg) {
     }
 }
 
+// Follow the state reported by the app; null means that the server is stopped
+function syncServerUI(state) {
+    const badge = document.getElementById('server-status');
+    if (!badge) return;
+    if (state) {
+        updateServerUI(state);
+    } else if (badge.classList.contains('connected') ||
+               badge.classList.contains('reconnecting')) {
+        updateServerUI('stopped');
+    }
+}
+
 async function serverStart() {
     const host = (document.getElementById('cfg-server-host') || {}).value || '';
     const port = parseInt(document.getElementById('cfg-server-port').value) || 2101;
@@ -3633,7 +3652,8 @@ async function serverStop() {
 
 async function restoreNtripStatus() {
     // On page load, check if NTRIP client/caster is already running (survives page refresh)
-    if (window.APP_MODE !== 'native' || window.HAT_NAME !== 'L1/L5 GNSS RTK HAT') return;
+    if (!['native', 'ros2'].includes(window.APP_MODE) ||
+        window.HAT_NAME !== 'L1/L5 GNSS RTK HAT') return;
 
     // Restore client status
     try {

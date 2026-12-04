@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Visualization app: `ros2` mode has a Topics tab, which lists the ROS 2
+  topics and shows the live messages of the chosen one, and the NTRIP tab of
+  native mode. Its NTRIP is plain Python inside the app, which exchanges the
+  corrections with the node over `/gnss/rtk/corrections`
+
+### Fixed
+- Visualization app: the NTRIP status sent the caster password to every
+  browser that opened the page. It is now left out of the status and of the
+  periodic NTRIP updates
+- Visualization app: the NTRIP tab kept showing a lost NtripServer link as
+  connected and did not update the caster's client count while it only
+  relayed. Both now follow the periodic NTRIP update
+
 ## [2.1.0] - 2026-12-03
 
 ### Added
