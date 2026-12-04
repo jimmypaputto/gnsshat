@@ -61,7 +61,7 @@ The `start()` method accepts a Python dict. All fields are optional: `measuremen
 
 ```python
 config = {
-    'measurement_rate_hz': 10,                    # 1-25 Hz
+    'measurement_rate_hz': 5,                     # 1-25 Hz, the HAT may allow less
     'dynamic_model': gnsshat.DynamicModel.AUTOMOTIVE,
     # Timepulse — None or omit to disable
     'timepulse_pin_config': {
@@ -111,6 +111,18 @@ config = {
         }
     },
 
+    # Constellations the receiver uses — None or omit for all of the HAT.
+    # A name that is not given is on. QZSS and SBAS need GPS, the TIME HAT has
+    # no GLONASS.
+    'constellations': {
+        'gps': True,
+        'galileo': True,
+        'beidou': False,
+        'glonass': False,
+        'qzss': True,
+        'sbas': True
+    },
+
     # Navigation filters (CFG-NAVSPG) — None or omit to keep the receiver's
     # current values. Every key is optional; only the given ones are set.
     'navigation_filters': {
@@ -132,6 +144,9 @@ config = {
     'save_to_flash': False
 }
 ```
+
+The highest measurement rate depends on the HAT and the constellations, see
+[Measurement rate limits](../README.md#measurement-rate-limits).
 
 ## GnssHat Methods
 

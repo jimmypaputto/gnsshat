@@ -5,18 +5,176 @@
 
 using namespace JimmyPaputto;
 
+namespace
+{
+
+constexpr GnssConfig::Constellations gpsOnly {
+    .gps = true, .galileo = false, .beidou = false,
+    .glonass = false, .qzss = true, .sbas = true
+};
+constexpr GnssConfig::Constellations everything {};
+
+// GPS, Galileo, BeiDou, GLONASS
+constexpr GnssConfig::Constellations systems(const bool gps, const bool galileo,
+    const bool beidou, const bool glonass)
+{
+    return {
+        .gps = gps, .galileo = galileo, .beidou = beidou, .glonass = glonass,
+        .qzss = gps, .sbas = gps
+    };
+}
+
+const std::optional<RtkConfig> rover =
+    RtkConfig{ .mode = ERtkMode::Rover, .base = std::nullopt };
+
+// True when limit_Hz passes the check and the next rate does not.
+bool hasRateLimit(const uint16_t limit_Hz, const EUbloxModule ubloxSom,
+    const std::optional<GnssConfig::Constellations>& constellations,
+    const std::optional<RtkConfig>& rtk = std::nullopt)
+{
+    return checkMeasurementRate(limit_Hz, ubloxSom, constellations, rtk)
+        && !checkMeasurementRate(limit_Hz + 1, ubloxSom, constellations, rtk);
+}
+
+}  // namespace
+
 TEST(MeasurementRate, ValidRanges)
 {
-    EXPECT_TRUE(checkMeasurementRate(1));
-    EXPECT_TRUE(checkMeasurementRate(10));
-    EXPECT_TRUE(checkMeasurementRate(25));
+    EXPECT_TRUE(checkMeasurementRate(1, EUbloxModule::M9N, std::nullopt,
+        std::nullopt));
+    EXPECT_TRUE(checkMeasurementRate(10, EUbloxModule::M9N, std::nullopt,
+        std::nullopt));
+    EXPECT_TRUE(checkMeasurementRate(25, EUbloxModule::M9N, std::nullopt,
+        std::nullopt));
 }
 
 TEST(MeasurementRate, InvalidValues)
 {
-    EXPECT_FALSE(checkMeasurementRate(0));
-    EXPECT_FALSE(checkMeasurementRate(26));
-    EXPECT_FALSE(checkMeasurementRate(100));
+    EXPECT_FALSE(checkMeasurementRate(0, EUbloxModule::M9N, std::nullopt,
+        std::nullopt));
+    EXPECT_FALSE(checkMeasurementRate(26, EUbloxModule::M9N, std::nullopt,
+        std::nullopt));
+    EXPECT_FALSE(checkMeasurementRate(100, EUbloxModule::M9N, std::nullopt,
+        std::nullopt));
+}
+
+TEST(Constellations, NulloptMeansAllOfTheModule)
+{
+    EXPECT_TRUE(checkConstellations(EUbloxModule::M9N, std::nullopt));
+    EXPECT_TRUE(checkConstellations(EUbloxModule::F9P, std::nullopt));
+    EXPECT_TRUE(checkConstellations(EUbloxModule::F10T, std::nullopt));
+
+    EXPECT_TRUE(createDefaultsConstellations(EUbloxModule::M9N).glonass);
+    EXPECT_TRUE(createDefaultsConstellations(EUbloxModule::F9P).glonass);
+    EXPECT_FALSE(createDefaultsConstellations(EUbloxModule::F10T).glonass);
+    EXPECT_TRUE(createDefaultsConstellations(EUbloxModule::F10T).beidou);
+}
+
+TEST(Constellations, AnEmptyChoiceIsRejected)
+{
+    EXPECT_FALSE(checkConstellations(
+        EUbloxModule::M9N, systems(false, false, false, false)));
+}
+
+TEST(Constellations, AnyOneOfTheMajorSystemsIsEnough)
+{
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(true, false, false, false)));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(false, true, false, false)));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(false, false, true, false)));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::M9N, systems(false, false, false, true)));
+}
+
+TEST(Constellations, QzssAndSbasNeedGps)
+{
+    GnssConfig::Constellations constellations =
+        systems(false, true, false, false);
+    constellations.qzss = true;
+    EXPECT_FALSE(checkConstellations(EUbloxModule::M9N, constellations));
+
+    constellations.qzss = false;
+    constellations.sbas = true;
+    EXPECT_FALSE(checkConstellations(EUbloxModule::M9N, constellations));
+}
+
+TEST(Constellations, QzssAndSbasCanBeLeftOut)
+{
+    GnssConfig::Constellations constellations = everything;
+    constellations.qzss = false;
+    constellations.sbas = false;
+    EXPECT_TRUE(checkConstellations(EUbloxModule::M9N, constellations));
+}
+
+TEST(Constellations, GlonassIsRejectedOnTheTimeHat)
+{
+    EXPECT_FALSE(checkConstellations(EUbloxModule::F10T, everything));
+    EXPECT_TRUE(checkConstellations(EUbloxModule::F9P, everything));
+    EXPECT_TRUE(checkConstellations(
+        EUbloxModule::F10T, systems(true, true, true, false)));
+}
+
+TEST(MeasurementRateLimit, M9NRunsAt25HzWithAnyConstellations)
+{
+    EXPECT_TRUE(hasRateLimit(25, EUbloxModule::M9N, std::nullopt));
+    EXPECT_TRUE(hasRateLimit(25, EUbloxModule::M9N, everything));
+    EXPECT_TRUE(hasRateLimit(25, EUbloxModule::M9N, gpsOnly));
+}
+
+TEST(MeasurementRateLimit, F9PFollowsItsDataSheet)
+{
+    struct Row
+    {
+        GnssConfig::Constellations constellations;
+        uint16_t rate_Hz;
+        uint16_t rtkRate_Hz;
+    };
+    const Row rows[] = {
+        { systems(true, true, true, true), 7, 7 },
+        { systems(true, true, true, false), 8, 8 },
+        { systems(true, true, false, false), 14, 14 },
+        { systems(true, false, false, true), 20, 15 },
+        { systems(true, false, true, false), 11, 10 },
+        { systems(true, false, false, false), 25, 25 }
+    };
+    for (const auto& row : rows)
+    {
+        EXPECT_TRUE(hasRateLimit(row.rate_Hz, EUbloxModule::F9P,
+            row.constellations));
+        EXPECT_TRUE(hasRateLimit(row.rtkRate_Hz, EUbloxModule::F9P,
+            row.constellations, rover));
+    }
+    EXPECT_TRUE(hasRateLimit(7, EUbloxModule::F9P, std::nullopt));
+    EXPECT_TRUE(hasRateLimit(7, EUbloxModule::F9P, std::nullopt, rover));
+}
+
+TEST(MeasurementRateLimit, AnUnlistedCombinationHasTheLimitOfAllConstellations)
+{
+    EXPECT_TRUE(hasRateLimit(7, EUbloxModule::F9P,
+        systems(false, false, false, true)));
+    EXPECT_TRUE(hasRateLimit(7, EUbloxModule::F9P,
+        systems(false, true, true, false), rover));
+    EXPECT_TRUE(hasRateLimit(8, EUbloxModule::F10T,
+        systems(false, true, false, false)));
+}
+
+TEST(MeasurementRateLimit, F10TFollowsItsDataSheet)
+{
+    EXPECT_TRUE(hasRateLimit(8, EUbloxModule::F10T, std::nullopt));
+    EXPECT_TRUE(hasRateLimit(8, EUbloxModule::F10T,
+        systems(true, true, true, false)));
+    EXPECT_TRUE(hasRateLimit(8, EUbloxModule::F10T,
+        systems(true, true, false, false)));
+    EXPECT_TRUE(hasRateLimit(10, EUbloxModule::F10T,
+        systems(true, false, false, false)));
+}
+
+TEST(MeasurementRateLimit, RateZeroIsRejected)
+{
+    EXPECT_FALSE(checkMeasurementRate(0, EUbloxModule::F9P, gpsOnly,
+        std::nullopt));
 }
 
 TEST(GeofencingValidation, NulloptIsValid)

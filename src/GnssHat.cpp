@@ -373,9 +373,24 @@ GnssHat::~GnssHat()
 }
 
 template<class StartupStrategy>
+constexpr EUbloxModule ubloxModule()
+{
+    if constexpr (std::is_same_v<StartupStrategy, F10TStartup>)
+        return EUbloxModule::F10T;
+    else if constexpr (std::is_same_v<StartupStrategy, F9PStartup>)
+        return EUbloxModule::F9P;
+    else
+        return EUbloxModule::M9N;
+}
+
+template<class StartupStrategy>
 bool validateConfig(const GnssConfig& config)
 {
-    if (!checkMeasurementRate(config.measurementRate_Hz))
+    constexpr auto ubloxSom = ubloxModule<StartupStrategy>();
+    if (!checkConstellations(ubloxSom, config.constellations))
+        return false;
+    if (!checkMeasurementRate(config.measurementRate_Hz, ubloxSom,
+            config.constellations, config.rtk))
         return false;
     if (!checkTimepulsePinConfig(config.timepulsePinConfig))
         return false;

@@ -29,6 +29,20 @@ TEST(CApi, ConfigInitLeavesTimepulseInactive)
         JP_GNSS_TIMEPULSE_POLARITY_RISING_EDGE);
 }
 
+TEST(CApi, ConfigInitUsesAllConstellations)
+{
+    jp_gnss_gnss_config_t config;
+    jp_gnss_gnss_config_init(&config);
+
+    EXPECT_FALSE(config.has_constellations);
+    EXPECT_TRUE(config.constellations.gps);
+    EXPECT_TRUE(config.constellations.galileo);
+    EXPECT_TRUE(config.constellations.beidou);
+    EXPECT_TRUE(config.constellations.glonass);
+    EXPECT_TRUE(config.constellations.qzss);
+    EXPECT_TRUE(config.constellations.sbas);
+}
+
 // Requires a real HAT, so it only runs with GNSSHAT_HW_TESTS set.
 TEST(CApi, ShutdownMakesWaitsReturnFalse)
 {

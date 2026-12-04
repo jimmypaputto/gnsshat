@@ -134,6 +134,12 @@ constexpr uint32_t CFG_GEOFENCE_FENCE4_LAT  = 0x40240051;
 constexpr uint32_t CFG_GEOFENCE_FENCE4_LON  = 0x40240052;
 constexpr uint32_t CFG_GEOFENCE_FENCE4_RAD  = 0x40240053;
 
+constexpr uint32_t CFG_SIGNAL_GPS_ENA         = 0x1031001f;
+constexpr uint32_t CFG_SIGNAL_SBAS_ENA        = 0x10310020;
+constexpr uint32_t CFG_SIGNAL_GAL_ENA         = 0x10310021;
+constexpr uint32_t CFG_SIGNAL_BDS_ENA         = 0x10310022;
+constexpr uint32_t CFG_SIGNAL_QZSS_ENA        = 0x10310024;
+constexpr uint32_t CFG_SIGNAL_GLO_ENA         = 0x10310025;
 constexpr uint32_t CFG_SIGNAL_GPS_L5_ENA      = 0x10310004;
 constexpr uint32_t CFG_SIGNAL_GAL_E5A_ENA     = 0x10310009;
 constexpr uint32_t CFG_SIGNAL_QZSS_L5_ENA     = 0x10310017;

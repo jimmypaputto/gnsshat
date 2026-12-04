@@ -125,7 +125,7 @@ choice is persisted per-chart in `localStorage`. Dark is the default.
 
 The **Configuration** tab allows reading and changing the GNSS module configuration live:
 
-- **Measurement Rate** — measurement frequency (1–25 Hz)
+- **Measurement Rate** — measurement frequency (1–25 Hz); the module may allow less, see [Measurement rate limits](../../README.md#measurement-rate-limits)
 - **Dynamic Model** — dynamic model (Stationary, Pedestrian, Automotive, Sea, Airborne, Bike, E-Scooter, …)
 - **Timepulse Pin** — PPS pulse configuration (frequency, pulse width, polarity, no-fix mode)
 - **Geofencing** — define geofence zones (lat/lon/radius, confidence level)

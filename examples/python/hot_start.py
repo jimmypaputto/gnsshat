@@ -10,7 +10,7 @@ from jimmypaputto import gnsshat
 def create_default_config():
     """Create default configuration for the GNSS HAT."""
     return {
-        'measurement_rate_hz': 10,
+        'measurement_rate_hz': 5,
         'dynamic_model': gnsshat.DynamicModel.STATIONARY,
         'timepulse_pin_config': {
             'active': True,

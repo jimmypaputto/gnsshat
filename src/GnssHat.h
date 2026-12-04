@@ -423,6 +423,16 @@ typedef struct
 
 typedef struct
 {
+    bool gps;
+    bool galileo;
+    bool beidou;
+    bool glonass;
+    bool qzss;
+    bool sbas;
+} jp_gnss_constellations_t;
+
+typedef struct
+{
     uint16_t measurement_rate_hz;
     jp_gnss_dynamic_model_t dynamic_model;
     jp_gnss_timepulse_pin_config_t timepulse_pin_config;
@@ -434,6 +444,8 @@ typedef struct
     jp_gnss_timing_config_t timing;
     bool has_navigation_filters;
     jp_gnss_navigation_filters_t navigation_filters;
+    bool has_constellations;
+    jp_gnss_constellations_t constellations;
     bool save_to_flash;
 } jp_gnss_gnss_config_t;
 

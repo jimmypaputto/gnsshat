@@ -79,6 +79,14 @@ jp_gnss_gnss_config_t create_config(void)
 
     config.has_geofencing = false;
 
+    config.has_constellations = true;
+    config.constellations.gps = true;
+    config.constellations.galileo = true;
+    config.constellations.beidou = true;
+    config.constellations.glonass = true;
+    config.constellations.qzss = true;
+    config.constellations.sbas = true;
+
     return config;
 }
 

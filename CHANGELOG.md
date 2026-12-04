@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Choice of the constellations the receiver uses, in C++
+  (`GnssConfig::constellations`), C (`has_constellations`) and Python
+  (`constellations`). Not set, it turns on all the systems of the HAT
+
+### Changed
+- `start()` rejects a measurement rate above the limit that the u-blox data
+  sheet gives for the module and the constellations in use. With all of them
+  it is 25 Hz on the L1 HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT
+- The constellations are always part of the configuration, so `start()` turns
+  on a system that was turned off in the receiver's flash. An RTK base sends
+  the RTCM messages only of the constellations it uses
+- `checkMeasurementRate()` takes the u-blox module (`EUbloxModule`), the
+  constellations and the RTK config besides the rate. The limit depends on all
+  of them, so one call checks the whole rule
+
+### Fixed
+- The wait for the restart of the GNSS part of the receiver came only on the
+  RTK HAT and not right after the change that needs it. It now follows every
+  change of the signal configuration, on all HATs
+
 ## [2.1.0] - 2026-12-03
 
 ### Added
