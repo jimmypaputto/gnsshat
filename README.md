@@ -553,7 +553,7 @@ journalctl -u gnsshat-rtk-base -f
 | Directory | Language | Description |
 |-----------|----------|-------------|
 | `examples/cpp/print-navigation` | C++ | Print position, speed, time, fix info |
-| `examples/cpp/print-satellites` | C++ | Per-satellite table with signal quality, constellations chosen on the command line |
+| `examples/cpp/print-satellites` | C++ | Per-satellite table with signal quality |
 | `examples/cpp/geofencing` | C++ | Configure and monitor geofences |
 | `examples/cpp/jamming-detector` | C++ | RF interference monitoring |
 | `examples/cpp/timepulse-interrupt` | C++ | Timepulse synchronization |

@@ -6,7 +6,6 @@
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include <string.h>
 #include <unistd.h>
 
 #include <jimmypaputto/GnssHat.h>
@@ -80,27 +79,15 @@ jp_gnss_gnss_config_t create_config(void)
 
     config.has_geofencing = false;
 
-    return config;
-}
+    config.has_constellations = true;
+    config.constellations.gps = true;
+    config.constellations.galileo = true;
+    config.constellations.beidou = true;
+    config.constellations.glonass = true;
+    config.constellations.qzss = true;
+    config.constellations.sbas = true;
 
-/* Turns on the named constellation. Returns false if there is no such name. */
-static bool enable(jp_gnss_constellations_t* constellations, const char* name)
-{
-    if (strcmp(name, "gps") == 0)
-        constellations->gps = true;
-    else if (strcmp(name, "galileo") == 0)
-        constellations->galileo = true;
-    else if (strcmp(name, "beidou") == 0)
-        constellations->beidou = true;
-    else if (strcmp(name, "glonass") == 0)
-        constellations->glonass = true;
-    else if (strcmp(name, "qzss") == 0)
-        constellations->qzss = true;
-    else if (strcmp(name, "sbas") == 0)
-        constellations->sbas = true;
-    else
-        return false;
-    return true;
+    return config;
 }
 
 static sigset_t signals;  /* SIGINT and SIGTERM */
@@ -128,26 +115,8 @@ static bool signals_handler(jp_gnss_hat_t* gnss, pthread_t* thread)
     return pthread_create(thread, NULL, wait_for_signal, gnss) == 0;
 }
 
-/* The arguments are the constellations to use, e.g. "gps galileo". Without
- * arguments the receiver uses all of them. */
-int main(int argc, char* argv[])
+int main(void)
 {
-    jp_gnss_gnss_config_t config = create_config();
-    if (argc > 1)
-    {
-        config.has_constellations = true;
-        memset(&config.constellations, 0, sizeof(config.constellations));
-        for (int i = 1; i < argc; i++)
-        {
-            if (!enable(&config.constellations, argv[i]))
-            {
-                printf("Unknown constellation: %s, use gps, galileo, beidou, "
-                    "glonass, qzss or sbas\r\n", argv[i]);
-                return -1;
-            }
-        }
-    }
-
     jp_gnss_hat_t* gnss = jp_gnss_hat_create();
     if (!gnss)
     {
@@ -157,6 +126,7 @@ int main(int argc, char* argv[])
 
     jp_gnss_hat_soft_reset_hot_start(gnss);
 
+    jp_gnss_gnss_config_t config = create_config();
     if (!jp_gnss_hat_start(gnss, &config))
     {
         printf("Failed to start GNSS\r\n");

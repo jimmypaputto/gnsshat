@@ -1,14 +1,9 @@
 # Jimmy Paputto 2026
 
-import argparse
-
 from jimmypaputto import gnsshat
 
 
-CONSTELLATIONS = ['gps', 'galileo', 'beidou', 'glonass', 'qzss', 'sbas']
-
-
-def create_config(constellations: list) -> dict:
+def create_config() -> dict:
     return {
         'measurement_rate_hz': 1,
         'dynamic_model': gnsshat.DynamicModel.STATIONARY,
@@ -21,10 +16,14 @@ def create_config(constellations: list) -> dict:
             'polarity': gnsshat.TimepulsePolarity.RISING_EDGE
         },
         'geofencing': None,
-        # None: all the constellations of the HAT
         'constellations': {
-            name: name in constellations for name in CONSTELLATIONS
-        } if constellations else None
+            'gps': True,
+            'galileo': True,
+            'beidou': True,
+            'glonass': True,
+            'qzss': True,
+            'sbas': True
+        }
     }
 
 
@@ -94,20 +93,10 @@ def print_satellites(nav):
     print()
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument('constellations', nargs='*', metavar='constellation',
-                    help=f"constellations to use: {', '.join(CONSTELLATIONS)} "
-                         "(default: all of the HAT)")
-args = parser.parse_args()
-for name in args.constellations:
-    if name not in CONSTELLATIONS:
-        parser.error(f"unknown constellation '{name}', "
-                     f"use {', '.join(CONSTELLATIONS)}")
-
 try:
     with gnsshat.GnssHat() as hat:
         hat.soft_reset_hot_start()
-        if not hat.start(create_config(args.constellations)):
+        if not hat.start(create_config()):
             print("Failed to start GNSS HAT, exiting...")
             exit(1)
         print("GNSS HAT started successfully!")

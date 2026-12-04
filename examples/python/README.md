@@ -34,11 +34,13 @@ python print_navigation.py
 Advanced example demonstrating:
 - Loading configuration from JSON files
 - Supporting geofencing and timepulse configurations
+- Choosing the constellations: `res/config_gps_galileo.json` turns on only GPS and Galileo, so the RTK HAT can run at 10 Hz (with all constellations it allows 7 Hz)
 
 ```bash
 python config_from_json.py res/config.json
 python config_from_json.py res/config_no_geofencing.json
 python config_from_json.py res/config_no_timepulse.json
+python config_from_json.py res/config_gps_galileo.json
 ```
 
 ### 3. geofencing.py
@@ -115,11 +117,10 @@ Satellite visibility and signal quality example demonstrating:
 - Signal quality, C/N0, elevation, azimuth per satellite
 - Used-in-fix and health status
 - Ephemeris, almanac, and DGPS availability counters
-- Choosing the constellations the receiver uses, all of them by default
+- The constellations the receiver uses, set in `create_config()`
 
 ```bash
 python print_satellites.py
-python print_satellites.py gps galileo
 ```
 
 ### 10. time_mark.py

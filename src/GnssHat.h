@@ -421,10 +421,6 @@ typedef struct
     uint16_t t_acc_mask_m;    /* metres, 0 disables */
 } jp_gnss_navigation_filters_t;
 
-/*
- * Satellite systems the receiver uses. QZSS and SBAS need GPS, and the
- * L1/L5 GNSS TIME HAT has no GLONASS.
- */
 typedef struct
 {
     bool gps;
@@ -448,9 +444,6 @@ typedef struct
     jp_gnss_timing_config_t timing;
     bool has_navigation_filters;
     jp_gnss_navigation_filters_t navigation_filters;
-    /* false: all the constellations of the HAT. jp_gnss_gnss_config_init()
-     * sets all of them in constellations, so after has_constellations = true
-     * only the ones to leave out need to be cleared. */
     bool has_constellations;
     jp_gnss_constellations_t constellations;
     bool save_to_flash;

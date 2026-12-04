@@ -386,10 +386,10 @@ constexpr EUbloxModule ubloxModule()
 template<class StartupStrategy>
 bool validateConfig(const GnssConfig& config)
 {
-    constexpr auto module = ubloxModule<StartupStrategy>();
-    if (!checkConstellations(module, config.constellations))
+    constexpr auto ubloxSomName = ubloxModule<StartupStrategy>();
+    if (!checkConstellations(ubloxSomName, config.constellations))
         return false;
-    if (!checkMeasurementRate(config.measurementRate_Hz, module,
+    if (!checkMeasurementRate(config.measurementRate_Hz, ubloxSomName,
             config.constellations, config.rtk))
         return false;
     if (!checkTimepulsePinConfig(config.timepulsePinConfig))

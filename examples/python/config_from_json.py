@@ -181,6 +181,7 @@ def main():
         print("  res/config.json")
         print("  res/config_no_geofencing.json")
         print("  res/config_no_timepulse.json")
+        print("  res/config_gps_galileo.json")
         print("  res/config_rtk_rover.json")
         print("  res/config_rtk_base.json")
         print("  res/config_timing.json")
