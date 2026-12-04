@@ -1303,6 +1303,23 @@ header h1 {
     cursor: pointer;
 }
 
+.cfg-constellations {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 8px 20px;
+    margin-bottom: 8px;
+}
+
+.cfg-constellations label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+}
+
 /* Geofence row */
 .cfg-geo-fence {
     display: grid;

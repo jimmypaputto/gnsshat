@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   topics and shows the live messages of the chosen one, and the NTRIP tab of
   native mode. Its NTRIP is plain Python inside the app, which exchanges the
   corrections with the node over `/gnss/rtk/corrections`
+- Visualization app: the Configuration tab has a Constellations section, and
+  the rate field shows the limit for the HAT and the chosen constellations. In
+  `ros2` mode it needs a node whose `GnssConfig` carries the constellations
 
 ### Changed
 - `start()` rejects a measurement rate above the limit that the u-blox data

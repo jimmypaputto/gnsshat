@@ -292,6 +292,9 @@ NAV_FILTER_KEYS = (
     'p_acc_mask_m', 't_acc_mask_m',
 )
 
+# Constellation names of the gnsshat Python API and the frontend JSON.
+CONSTELLATION_KEYS = ('gps', 'galileo', 'beidou', 'glonass', 'qzss', 'sbas')
+
 # Global state
 gps_state = {
     'serial_port': None,
@@ -1251,6 +1254,7 @@ def create_default_config():
         'geofencing': None,
         'rtk': None,
         'timing': None,
+        'constellations': None,
         'navigation_filters': None,
         'save_to_flash': False,
     }
@@ -1991,6 +1995,14 @@ def ros2_config_msg_to_json(config_msg):
     else:
         result['rtk'] = None
 
+    # A node whose GnssConfig has no constellations leaves the key out, and
+    # the form hides its section.
+    if hasattr(config_msg, 'has_constellations'):
+        result['constellations'] = {
+            k: bool(getattr(config_msg.constellations, k))
+            for k in CONSTELLATION_KEYS
+        } if config_msg.has_constellations else None
+
     nf = config_msg.navigation_filters
     filters = {k: int(getattr(nf, k))
                for k in NAV_FILTER_KEYS if getattr(nf, f'has_{k}')}
@@ -2076,6 +2088,12 @@ def json_to_ros2_config_msg(data):
                     msg.rtk_lla_height_m = float(lla.get('height_m', 0.0))
     else:
         msg.rtk_enabled = False
+
+    constellations = data.get('constellations')
+    if hasattr(msg, 'has_constellations') and isinstance(constellations, dict):
+        msg.has_constellations = True
+        for k in CONSTELLATION_KEYS:
+            setattr(msg.constellations, k, bool(constellations.get(k, True)))
 
     # Navigation filters: a filter is applied only when its has_* flag is set,
     # the others keep the receiver default.
@@ -2895,6 +2913,13 @@ def json_to_native_config(data):
         config['timing'] = timing_cfg
     else:
         config['timing'] = None
+
+    constellations = data.get('constellations')
+    if isinstance(constellations, dict):
+        config['constellations'] = {
+            k: bool(constellations.get(k, True)) for k in CONSTELLATION_KEYS}
+    else:
+        config['constellations'] = None
 
     # Navigation filters (CFG-NAVSPG-INFIL_*). Only keys that are not None
     # are forwarded to the library — unset keys leave the receiver's
