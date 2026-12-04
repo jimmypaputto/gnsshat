@@ -71,7 +71,7 @@ public:
         }
         pvt_.fixQuality = fixQuality;
 
-        pvt_.visibleSatellites = serialized[29];
+        pvt_.satellitesUsedInFix = serialized[29];
         pvt_.longitude = readLE<int32_t>(serialized, 30) / 10000000.0;
         pvt_.latitude = readLE<int32_t>(serialized, 34) / 10000000.0;
         pvt_.altitude = readLE<int32_t>(serialized, 38) / 1000.0;

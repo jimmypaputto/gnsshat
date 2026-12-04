@@ -18,7 +18,7 @@ extern "C" {
 
 #define UBLOX_MAX_GEOFENCES  4
 #define UBLOX_MAX_RF_BLOCKS  2
-#define UBLOX_MAX_SATELLITES 64
+#define UBLOX_MAX_SATELLITES 255
 #define UBLOX_SPECTRUM_BINS  256
 
 typedef enum
@@ -221,7 +221,7 @@ typedef struct
     float heading;
     float heading_accuracy;
 
-    uint8_t visible_satellites;
+    uint8_t satellites_used_in_fix;
 
     float horizontal_accuracy;
     float vertical_accuracy;

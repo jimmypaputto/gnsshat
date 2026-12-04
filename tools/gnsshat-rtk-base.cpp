@@ -807,7 +807,7 @@ int main(int argc, char* argv[])
                               static_cast<double>(pvt.altitude),
                               static_cast<double>(pvt.altitudeMSL),
                               static_cast<double>(pvt.horizontalAccuracy),
-                              static_cast<unsigned>(pvt.visibleSatellites));
+                              static_cast<unsigned>(pvt.satellitesUsedInFix));
             }
 
             char status[384];

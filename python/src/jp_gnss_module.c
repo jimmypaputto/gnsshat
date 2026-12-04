@@ -55,7 +55,7 @@ typedef struct
     float speed_accuracy;
     float heading;
     float heading_accuracy;
-    uint8_t visible_satellites;
+    uint8_t satellites_used_in_fix;
     float horizontal_accuracy;
     float vertical_accuracy;
     int fix_quality;
@@ -1418,7 +1418,7 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
         self->speed_accuracy = 0.0;
         self->heading = 0.0;
         self->heading_accuracy = 0.0;
-        self->visible_satellites = 0;
+        self->satellites_used_in_fix = 0;
         self->horizontal_accuracy = 0.0;
         self->vertical_accuracy = 0.0;
         self->fix_quality = 0;
@@ -1483,7 +1483,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         "    speed_accuracy=%.2fm/s\n"
         "    heading=%.2f°\n"
         "    heading_accuracy=%.2f°\n"
-        "    visible_satellites=%d\n"
+        "    satellites_used_in_fix=%d\n"
         "    horizontal_accuracy=%.2fm\n"
         "    vertical_accuracy=%.2fm\n"
         ")",
@@ -1501,7 +1501,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         self->speed_accuracy,
         self->heading,
         self->heading_accuracy,
-        self->visible_satellites,
+        self->satellites_used_in_fix,
         self->horizontal_accuracy,
         self->vertical_accuracy
     );
@@ -1577,11 +1577,11 @@ static PyMemberDef PositionVelocityTime_members[] = {
         "Heading accuracy in degrees"
     },
     {
-        "visible_satellites",
+        "satellites_used_in_fix",
         T_UBYTE,
-        offsetof(PositionVelocityTime, visible_satellites),
+        offsetof(PositionVelocityTime, satellites_used_in_fix),
         0,
-        "Number of visible satellites"
+        "Number of satellites used in the navigation solution"
     },
     {
         "horizontal_accuracy",
@@ -3057,7 +3057,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
     pvt->speed_accuracy = nav->pvt.speed_accuracy;
     pvt->heading = nav->pvt.heading;
     pvt->heading_accuracy = nav->pvt.heading_accuracy;
-    pvt->visible_satellites = nav->pvt.visible_satellites;
+    pvt->satellites_used_in_fix = nav->pvt.satellites_used_in_fix;
     pvt->horizontal_accuracy = nav->pvt.horizontal_accuracy;
     pvt->vertical_accuracy = nav->pvt.vertical_accuracy;
     pvt->fix_quality = (int)nav->pvt.fix_quality;

@@ -166,7 +166,7 @@ void printNavigationTable(const Navigation& navigation, const std::string& hatNa
     printTableRow("Fix Quality", Utils::eFixQuality2string(navigation.pvt.fixQuality));
     printTableRow("Fix Status", Utils::eFixStatus2string(navigation.pvt.fixStatus));
     printTableRow("Fix Type", Utils::eFixType2string(navigation.pvt.fixType));
-    printTableRow("Visible Satellites", std::to_string(navigation.pvt.visibleSatellites));
+    printTableRow("Satellites Used In Fix", std::to_string(navigation.pvt.satellitesUsedInFix));
     printTableRow("Time Accuracy", std::to_string(navigation.pvt.utc.accuracy) + " nanoseconds");
     
     printf("+");

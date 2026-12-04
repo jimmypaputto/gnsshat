@@ -17,7 +17,7 @@ void printNavigation(const JimmyPaputto::Navigation& navigation)
     printf("\tFix Quality: %s\r\n", JimmyPaputto::Utils::eFixQuality2string(navigation.pvt.fixQuality).c_str());
     printf("\tFix Status: %s\r\n", JimmyPaputto::Utils::eFixStatus2string(navigation.pvt.fixStatus).c_str());
     printf("\tFix Type: %s\r\n", JimmyPaputto::Utils::eFixType2string(navigation.pvt.fixType).c_str());
-    printf("\tVisible Satellites: %d\n", navigation.pvt.visibleSatellites);
+    printf("\tSatellites used in fix: %d\n", navigation.pvt.satellitesUsedInFix);
     printf("\tLatitude: %.6f°\n", navigation.pvt.latitude);
     printf("\tLongitude: %.6f°\n", navigation.pvt.longitude);
     printf("\tAltitude: %.2f m\n", navigation.pvt.altitude);

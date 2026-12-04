@@ -10,6 +10,64 @@
 #include "GnssHat.hpp"
 
 
+using namespace JimmyPaputto;
+
+struct jp_gnss_hat
+{
+    IGnssHat* instance;
+};
+
+namespace
+{
+
+class FakeHat final : public IGnssHat
+{
+public:
+    explicit FakeHat(const Navigation& navigation)
+    :   navigation_(navigation)
+    {
+    }
+
+    bool start(const GnssConfig&) override { return false; }
+    std::string_view name() const override { return "Fake HAT"; }
+    Navigation navigation() const override { return navigation_; }
+    std::optional<Navigation> waitAndGetFreshNavigation(
+        std::stop_token) override
+    {
+        return navigation_;
+    }
+    void hardResetUbloxSom_ColdStart() const override {}
+    void softResetUbloxSom_HotStart() override {}
+    IRtk* rtk() override { return nullptr; }
+    bool startForwardForGpsd() override { return false; }
+    void stopForwardForGpsd() override {}
+    void joinForwardForGpsd() override {}
+    std::string getGpsdDevicePath() const override { return {}; }
+    bool enableTimepulse() override { return false; }
+    void disableTimepulse() override {}
+    bool timepulse(std::stop_token) override { return false; }
+    std::optional<TimeMark> timeMark() const override { return std::nullopt; }
+    std::optional<TimeMark> waitAndGetFreshTimeMark(std::stop_token) override
+    {
+        return std::nullopt;
+    }
+    SystemHealth systemHealth() const override { return {}; }
+    std::string swVersion() const override { return {}; }
+    std::string hwVersion() const override { return {}; }
+    std::vector<std::string> monVerExtensions() const override { return {}; }
+    EWaitResult waitForEvent(EHatEvent, std::chrono::milliseconds) override
+    {
+        return EWaitResult::Stopped;
+    }
+    void shutdown() override {}
+
+private:
+    Navigation navigation_;
+};
+
+}  // namespace
+
+
 TEST(CApi, CorrectionsWithoutHatAreNull)
 {
     EXPECT_EQ(jp_gnss_rtk_get_full_corrections(nullptr), nullptr);
@@ -126,4 +184,27 @@ TEST(CApi, WaitForEventTimesOutThenStops)
     );
 
     jp_gnss_hat_destroy(hat);
+}
+
+TEST(CApi, NavigationCarriesEverySatellite)
+{
+    Navigation navigation = Navigation();
+    for (int i = 0; i < UBLOX_MAX_SATELLITES; i++)
+    {
+        navigation.satellites.push_back(SatelliteInfo {
+            .gnssId = i < 200 ? EGnssId::GPS : EGnssId::GLONASS,
+            .svId = static_cast<uint8_t>(i % 200 + 1)
+        });
+    }
+    FakeHat fake(navigation);
+    jp_gnss_hat hat { &fake };
+
+    jp_gnss_navigation_t converted;
+    ASSERT_TRUE(jp_gnss_hat_get_navigation(&hat, &converted));
+
+    ASSERT_EQ(converted.num_satellites, UBLOX_MAX_SATELLITES);
+    EXPECT_EQ(converted.satellites[64].sv_id, 65);
+    EXPECT_EQ(converted.satellites[UBLOX_MAX_SATELLITES - 1].gnss_id,
+        JP_GNSS_GNSS_ID_GLONASS);
+    EXPECT_EQ(converted.satellites[UBLOX_MAX_SATELLITES - 1].sv_id, 55);
 }

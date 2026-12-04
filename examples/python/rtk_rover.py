@@ -111,7 +111,7 @@ class NtripRover:
                       f"{fix_quality.name} ({fix_type.name})  "
                       f"{nav.pvt.latitude:.6f}, {nav.pvt.longitude:.6f}  "
                       f"alt={nav.pvt.altitude_msl:.1f}m  "
-                      f"sats={nav.pvt.visible_satellites}")
+                      f"sats={nav.pvt.satellites_used_in_fix}")
 
         return 0
 

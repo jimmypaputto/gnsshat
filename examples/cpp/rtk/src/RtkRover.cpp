@@ -146,7 +146,7 @@ auto main(int argc, char* argv[]) -> int
             Utils::eFixQuality2string(pvt.fixQuality).c_str(),
             Utils::eFixType2string(pvt.fixType).c_str(),
             pvt.latitude, pvt.longitude,
-            pvt.altitude, pvt.visibleSatellites
+            pvt.altitude, pvt.satellitesUsedInFix
         );
     }
 

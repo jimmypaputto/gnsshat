@@ -319,7 +319,7 @@ std::string NmeaForwarder::generateNmeaGGA(const Navigation& navigation)
     const int quality = static_cast<int>(navigation.pvt.fixQuality);
     sentence += std::to_string(quality) + ",";
 
-    sentence += std::to_string(navigation.pvt.visibleSatellites) + ",";
+    sentence += std::to_string(navigation.pvt.satellitesUsedInFix) + ",";
 
     oss.str("");
     oss << std::fixed << std::setprecision(1) << navigation.dop.horizontal;

@@ -507,7 +507,7 @@ TEST(NavigationStore, IsZeroBeforeTheFirstMessage)
     const auto navigation = store->navigation();
     EXPECT_EQ(navigation.pvt.utc.ss, 0);
     EXPECT_EQ(navigation.pvt.latitude, 0.0);
-    EXPECT_EQ(navigation.pvt.visibleSatellites, 0);
+    EXPECT_EQ(navigation.pvt.satellitesUsedInFix, 0);
     EXPECT_EQ(navigation.dop.geometric, 0.0f);
     EXPECT_EQ(navigation.geofencing.cfg.confidenceLevel, 0);
 

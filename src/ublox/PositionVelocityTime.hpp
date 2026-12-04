@@ -53,7 +53,7 @@ struct PositionVelocityTime
     float heading;
     float headingAccuracy;
 
-    uint8_t visibleSatellites;
+    uint8_t satellitesUsedInFix;
 
     float horizontalAccuracy;
     float verticalAccuracy;

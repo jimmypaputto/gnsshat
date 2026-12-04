@@ -490,7 +490,7 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.speed_accuracy = cpp_nav.pvt.speedAccuracy;
     c_nav.pvt.heading = cpp_nav.pvt.heading;
     c_nav.pvt.heading_accuracy = cpp_nav.pvt.headingAccuracy;
-    c_nav.pvt.visible_satellites = cpp_nav.pvt.visibleSatellites;
+    c_nav.pvt.satellites_used_in_fix = cpp_nav.pvt.satellitesUsedInFix;
     c_nav.pvt.horizontal_accuracy = cpp_nav.pvt.horizontalAccuracy;
     c_nav.pvt.vertical_accuracy = cpp_nav.pvt.verticalAccuracy;
     

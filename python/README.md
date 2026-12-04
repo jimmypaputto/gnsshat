@@ -244,7 +244,7 @@ gnsshat.fetch_sourcetable(host, port=2101, username='', password='',
 
 gnsshat.MAX_GEOFENCES   # 4
 gnsshat.MAX_RF_BLOCKS    # 2
-gnsshat.MAX_SATELLITES   # 64
+gnsshat.MAX_SATELLITES   # 255
 
 import jimmypaputto
 jimmypaputto.__version__       # Version of the installed Python package
@@ -261,7 +261,7 @@ jimmypaputto.__version__       # Version of the installed Python package
 | `geofencing` | `Geofencing` | Geofencing config and status |
 | `rf_blocks` | `list[RfBlock]` | RF band info (up to 2) |
 | `rf_blocks_spectrum` | `list[RfBlockSpectrumData]` | RF spectrum per RF block from UBX-MON-SPAN (up to 2) |
-| `satellites` | `list[SatelliteInfo]` | Tracked satellites (up to 64) |
+| `satellites` | `list[SatelliteInfo]` | Tracked satellites (up to 255) |
 
 `Navigation`, `PositionVelocityTime`, `DilutionOverPrecision`, `RfBlock`,
 `RfBlockSpectrumData`, `SatelliteInfo`, `UtcTime`, `Date`, `TimeMark` and
@@ -285,7 +285,7 @@ fields instead.
 | `heading_accuracy` | `float` | Degrees |
 | `horizontal_accuracy` | `float` | Meters |
 | `vertical_accuracy` | `float` | Meters |
-| `visible_satellites` | `int` | Number of satellites used |
+| `satellites_used_in_fix` | `int` | Number of satellites used in the navigation solution |
 | `fix_quality` | `int` | `FixQuality` enum value |
 | `fix_status` | `int` | `FixStatus` enum value |
 | `fix_type` | `int` | `FixType` enum value |

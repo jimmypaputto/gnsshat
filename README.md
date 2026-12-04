@@ -193,7 +193,7 @@ auto main() -> int
     {
         printf("%.6f, %.6f  alt=%.1fm  sats=%d\n",
             nav->pvt.latitude, nav->pvt.longitude,
-            nav->pvt.altitude, nav->pvt.visibleSatellites);
+            nav->pvt.altitude, nav->pvt.satellitesUsedInFix);
     }
 
     signalsInterrupt.join();
@@ -284,7 +284,7 @@ int main(void)
     {
         printf("%.6f, %.6f  alt=%.1fm  sats=%d\n",
             nav.pvt.latitude, nav.pvt.longitude,
-            nav.pvt.altitude, nav.pvt.visible_satellites);
+            nav.pvt.altitude, nav.pvt.satellites_used_in_fix);
     }
 
     pthread_join(signals_interrupt, NULL);
@@ -417,9 +417,9 @@ QZSS and SBAS do not change the limit. A combination that is not in the table ha
 
 | Field | Source UBX Message | Contents |
 |-------|-------------------|----------|
-| `pvt` | UBX-NAV-PVT | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), speed, heading, accuracy estimates, visible satellites, UTC time (with the signed `nano` fraction) & date |
+| `pvt` | UBX-NAV-PVT | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), speed, heading, accuracy estimates, number of satellites used in the fix, UTC time (with the signed `nano` fraction) & date |
 | `dop` | UBX-NAV-DOP | Geometric, position, time, vertical, horizontal, northing, easting DOP |
-| `satellites` | UBX-NAV-SAT | Per-satellite info (up to 64): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag |
+| `satellites` | UBX-NAV-SAT | Per-satellite info (up to 255): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag |
 | `rfBlocks` | UBX-MON-RF | Per-RF-band (up to 2): jamming state, antenna status/power, noise, AGC, I/Q imbalance |
 | `geofencing` | UBX-NAV-GEOFENCE | Combined and per-fence state (Unknown/Inside/Outside), geofence config readback |
 

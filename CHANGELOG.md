@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `checkMeasurementRate()` takes the u-blox module (`EUbloxModule`), the
   constellations and the RTK config besides the rate. The limit depends on all
   of them, so one call checks the whole rule
+- `visibleSatellites` (C and Python `visible_satellites`) held the number of
+  satellites used in the navigation solution, not of the visible ones. It is
+  now `satellitesUsedInFix` (`satellites_used_in_fix`)
 
 ### Fixed
 - The wait for the restart of the GNSS part of the receiver came only on the
@@ -40,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Choice of the constellations the receiver uses, in C++
   (`GnssConfig::constellations`), C (`has_constellations`) and Python
   (`constellations`). Not set, it turns on all the systems of the HAT
+- C and Python cut the satellite list at 64 entries without a warning, so
+  under a crowded sky the last systems of NAV-SAT, GLONASS first, went missing.
+  They now carry all 255 entries that C++ does (`UBLOX_MAX_SATELLITES`,
+  `MAX_SATELLITES`), which changes the size of `jp_gnss_navigation_t`
 
 ## [2.1.0] - 2026-12-03
 

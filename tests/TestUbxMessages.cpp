@@ -175,7 +175,7 @@ TEST_F(NavPvtTest, DeserializesFixInfo)
     EXPECT_EQ(pvt.fixType, EFixType::Fix3D);
     EXPECT_EQ(pvt.fixStatus, EFixStatus::Active);
     EXPECT_EQ(pvt.fixQuality, EFixQuality::GpsFix2D3D);
-    EXPECT_EQ(pvt.visibleSatellites, 12);
+    EXPECT_EQ(pvt.satellitesUsedInFix, 12);
 }
 
 TEST_F(NavPvtTest, DeserializesPosition)
@@ -844,7 +844,7 @@ TEST(NavPvtReject, KeepsPreviousStateOnShortFrame)
     payload[23] = 3;
     payload.pop_back();
     EXPECT_FALSE(msg.deserialize(frameWithPayload(pvt, payload)));
-    EXPECT_EQ(msg.pvt().visibleSatellites, 12);
+    EXPECT_EQ(msg.pvt().satellitesUsedInFix, 12);
 }
 
 TEST(NavSatReject, CountLargerThanPayload)

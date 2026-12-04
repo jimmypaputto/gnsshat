@@ -163,7 +163,7 @@ int main(int argc, char* argv[])
             jp_gnss_fix_quality_to_string(navigation.pvt.fix_quality),
             jp_gnss_fix_type_to_string(navigation.pvt.fix_type),
             navigation.pvt.latitude, navigation.pvt.longitude,
-            navigation.pvt.altitude, navigation.pvt.visible_satellites
+            navigation.pvt.altitude, navigation.pvt.satellites_used_in_fix
         );
     }
 

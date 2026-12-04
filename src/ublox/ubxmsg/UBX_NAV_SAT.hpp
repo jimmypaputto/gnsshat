@@ -17,7 +17,8 @@ namespace JimmyPaputto::ubxmsg
 class UBX_NAV_SAT: public IUbxMsg
 {
 public:
-    static constexpr std::size_t maxNumberOfSatellites = 255;
+    static constexpr std::size_t maxNumberOfSatellites =
+        SatelliteInfo::maxNumberOfSatellites;
 
     explicit UBX_NAV_SAT()
     {
