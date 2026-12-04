@@ -8,9 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Choice of the constellations the receiver uses, in C++
-  (`GnssConfig::constellations`), C (`has_constellations`) and Python
-  (`constellations`). Not set, it turns on all the systems of the HAT
+- Visualization app: `ros2` mode has a Topics tab, which lists the ROS 2
+  topics and shows the live messages of the chosen one, and the NTRIP tab of
+  native mode. Its NTRIP is plain Python inside the app, which exchanges the
+  corrections with the node over `/gnss/rtk/corrections`
 
 ### Changed
 - `start()` rejects a measurement rate above the limit that the u-blox data
@@ -27,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The wait for the restart of the GNSS part of the receiver came only on the
   RTK HAT and not right after the change that needs it. It now follows every
   change of the signal configuration, on all HATs
+ - Visualization app: the NTRIP status sent the caster password to every
+  browser that opened the page. It is now left out of the status and of the
+  periodic NTRIP updates
+- Visualization app: the NTRIP tab kept showing a lost NtripServer link as
+  connected and did not update the caster's client count while it only
+  relayed. Both now follow the periodic NTRIP update
+- Choice of the constellations the receiver uses, in C++
+  (`GnssConfig::constellations`), C (`has_constellations`) and Python
+  (`constellations`). Not set, it turns on all the systems of the HAT
 
 ## [2.1.0] - 2026-12-03
 

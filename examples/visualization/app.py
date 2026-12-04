@@ -201,13 +201,15 @@ def _emitter_loop():
 
 # ─── Quieten werkzeug access log for high-frequency polling endpoints ──────
 # The dashboard polls /api/ntrip/* /api/caster/* /api/ntrip-server/* every
-# 1.5 s, which would otherwise drown the terminal in 200-OK lines. Drop
-# successful (2xx) accesses to those paths; keep errors and other routes.
+# 1.5 s and /api/ros2/topics while the Topics tab is open, which would
+# otherwise drown the terminal in 200-OK lines. Drop successful (2xx)
+# accesses to those paths; keep errors and other routes.
 class _NtripPollLogFilter(logging.Filter):
     _NOISY_PREFIXES = (
         '/api/ntrip/',
         '/api/caster/',
         '/api/ntrip-server/',
+        '/api/ros2/topics',
     )
     def filter(self, record):
         try:
@@ -295,6 +297,8 @@ gps_state = {
     'serial_port': None,
     'hat': None,           # GnssHat object (native mode)
     'ros2_node': None,     # rclpy Node (ros2 mode)
+    'ros2_pvt': None,      # PositionVelocityTime of the last Navigation (ros2 mode)
+    'ros2_topics': None,   # TopicViewer (ros2 mode)
     'running': False,
     'thread': None,
     'reference_position': None,  # (lat, lon) of starting position
@@ -310,31 +314,34 @@ gps_state = {
     'system_data': None,  # Last system_update payload (MON-SYS + MON-VER)
 }
 
-# NTRIP client state (native mode, RTK HAT rover only)
+# NTRIP client state (native and ros2 mode, RTK HAT rover only)
 ntrip_state = {
-    'client': None,              # gnsshat.NtripClient instance
+    'client': None,              # NtripClient instance (see _ntrip_module)
     'corrections_thread': None,  # Thread applying RTCM3 frames to HAT
     'stop_event': None,          # threading.Event to signal shutdown
     'connected': False,
     'config': None,              # Last-used NTRIP connection parameters
+    'ros2_entity': None,         # Publisher of the corrections (ros2 mode)
 }
 
-# NTRIP caster state (native mode, RTK HAT base only)
+# NTRIP caster state (native and ros2 mode, RTK HAT base only)
 caster_state = {
-    'caster': None,              # gnsshat.NtripCaster instance
+    'caster': None,              # NtripCaster instance (see _ntrip_module)
     'feed_thread': None,         # Thread feeding RTCM3 corrections
     'stop_event': None,          # threading.Event to signal shutdown
     'running': False,
     'config': None,              # Last-used caster parameters
+    'ros2_entity': None,         # Subscription to the corrections (ros2 mode)
 }
 
-# NTRIP server state (native mode, RTK HAT base — push to remote caster)
+# NTRIP server state (native and ros2 mode, RTK HAT base — push to remote caster)
 server_state = {
-    'server': None,              # gnsshat.NtripServer instance
+    'server': None,              # NtripServer instance (see _ntrip_module)
     'feed_thread': None,         # Thread feeding RTCM3 corrections
     'stop_event': None,          # threading.Event to signal shutdown
     'running': False,
     'config': None,              # Last-used server parameters
+    'ros2_entity': None,         # Subscription to the corrections (ros2 mode)
 }
 
 
@@ -355,6 +362,201 @@ def _make_ntrip_log_callback(source):
             'message': message,
         })
     return _cb
+
+
+def _ntrip_module():
+    """Module with the NTRIP classes: gnsshat, or ntrip.py in ros2 mode, where
+    the gnsshat Python module is usually not installed."""
+    if RUN_MODE == 'ros2':
+        import ntrip
+        return ntrip
+    from jimmypaputto import gnsshat
+    return gnsshat
+
+
+def _ntrip_unavailable(name):
+    """Why NTRIP cannot be used now, or None when it can."""
+    if RUN_MODE == 'ros2':
+        if gps_state.get('ros2_node') is None:
+            return 'The ROS 2 node is not running'
+    elif gps_state.get('hat') is None:
+        return 'GNSS HAT not initialized'
+    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
+        return f'{name} requires L1/L5 GNSS RTK HAT'
+    return None
+
+
+def _without_password(config):
+    """NTRIP parameters as they may be shown to browsers."""
+    if not config:
+        return config
+    return {k: v for k, v in config.items() if k != 'password'}
+
+
+# ─── NTRIP in ros2 mode ────────────────────────────────────────────────────
+# The HAT belongs to the jp_gnss_hat node, so corrections go over its topic:
+# the client publishes what it receives from the caster (the rover node applies
+# it), the caster and the server take what the base node publishes.
+
+ROS2_CORRECTIONS_TOPIC = '/gnss/rtk/corrections'
+ROS2_FIX_TYPE_TIME_ONLY = 5  # PositionVelocityTime.fix_type of a working base
+
+_ros2_tasks = queue.SimpleQueue()  # functions for the thread that spins the node
+
+
+def _ros2_run(func, timeout=5.0):
+    """Run func() in the thread that spins the ROS 2 node, return its result.
+
+    Publishers and subscriptions are created and destroyed there, because doing
+    it elsewhere could disturb the spinning.
+    """
+    outcome = {}
+
+    def task():
+        if outcome:  # nobody waits any more
+            return
+        try:
+            outcome['result'] = func()
+        except Exception as e:
+            outcome['error'] = e
+
+    _ros2_tasks.put(task)
+    deadline = time.monotonic() + timeout
+    while not outcome:
+        if gps_state.get('ros2_node') is None or time.monotonic() > deadline:
+            outcome['error'] = RuntimeError('The ROS 2 node is not running')
+        else:
+            time.sleep(0.01)
+    if 'error' in outcome:
+        raise outcome['error']
+    return outcome['result']
+
+
+def _ros2_run_tasks():
+    while True:
+        try:
+            task = _ros2_tasks.get_nowait()
+        except queue.Empty:
+            return
+        task()
+
+
+def _ros2_release(state):
+    """Destroy the publisher or subscription kept in an NTRIP state dict."""
+    entity, state['ros2_entity'] = state['ros2_entity'], None
+    node = gps_state.get('ros2_node')
+    if entity is None or node is None:
+        return
+    destroy = (node.destroy_publisher if state is ntrip_state
+               else node.destroy_subscription)
+    try:
+        _ros2_run(lambda: destroy(entity))
+    except Exception as e:
+        print(f"NTRIP: error leaving {ROS2_CORRECTIONS_TOPIC}: {e}")
+
+
+def _ros2_check_publishers(node, source, expected):
+    """Warn in the NTRIP log when corrections would come from several places."""
+    if node.count_publishers(ROS2_CORRECTIONS_TOPIC) > expected:
+        _make_ntrip_log_callback(source)(
+            1, f'Corrections from several sources: another node publishes on '
+               f'{ROS2_CORRECTIONS_TOPIC}')
+
+
+def _ros2_advertise_corrections():
+    """Create the publisher that hands corrections to the rover node."""
+    from jp_gnss_hat_msgs.msg import RtkCorrections
+
+    node = gps_state['ros2_node']
+
+    def create():
+        _ros2_check_publishers(node, 'client', expected=0)
+        return node.create_publisher(RtkCorrections, ROS2_CORRECTIONS_TOPIC, 10)
+
+    return _ros2_run(create)
+
+
+def _ros2_feed_corrections(endpoint, source, on_fed=None):
+    """Subscribe to the corrections of the base node and feed them to `endpoint`
+    (caster or server). As in native mode: after the base got its position
+    (TIME_ONLY_FIX) and once per second."""
+    from jp_gnss_hat_msgs.msg import RtkCorrections
+
+    node = gps_state['ros2_node']
+    due = 0.0  # when the next epoch may go
+
+    def on_corrections(msg):
+        nonlocal due
+        now = time.monotonic()
+        pvt = gps_state.get('ros2_pvt')
+        if (not msg.frames or now < due - 0.05
+                or pvt is None or pvt.fix_type != ROS2_FIX_TYPE_TIME_ONLY):
+            return
+        # Counted from the planned time, so that a message which came late does
+        # not push away the next one
+        due = (min(now, due) if now < due + 0.9 else now) + 1.0
+        try:
+            endpoint.feed([bytes(frame.data) for frame in msg.frames])
+            if on_fed is not None:
+                on_fed(pvt)
+        except Exception as e:
+            print(f"NTRIP {source} feed error: {e}")
+
+    def create():
+        _ros2_check_publishers(node, source, expected=1)
+        return node.create_subscription(
+            RtkCorrections, ROS2_CORRECTIONS_TOPIC, on_corrections, 10)
+
+    return _ros2_run(create)
+
+
+def _ros2_corrections_thread():
+    """Background thread (ros2 mode): publishes the received RTCM3 frames for
+    the rover node and feeds the current position for auto-GGA.
+
+    The node uses only the newest message, so frames of one epoch, which may
+    arrive in a few pieces, are gathered until the stream pauses."""
+    import array
+    from jp_gnss_hat_msgs.msg import RtkCorrections, Rtcm3Frame
+
+    stop_event = ntrip_state['stop_event']
+    client = ntrip_state['client']
+    publisher = ntrip_state['ros2_entity']
+    auto_reconnect = (ntrip_state.get('config') or {}).get('auto_reconnect', False)
+    gathered = []
+    first_frame = last_frame = 0.0
+
+    while not stop_event.is_set():
+        pvt = gps_state.get('ros2_pvt')
+        if pvt is not None and pvt.latitude != 0.0:
+            client.update_position(float(pvt.latitude), float(pvt.longitude),
+                                   float(pvt.altitude))
+
+        connected = client.is_connected()
+        frames = client.receive()
+        now = time.monotonic()
+        if frames:
+            if not gathered:
+                first_frame = now
+            last_frame = now
+            gathered += frames
+        if gathered and (now - last_frame >= 0.1 or now - first_frame >= 1.0
+                         or not connected):
+            try:
+                node = gps_state['ros2_node']
+                msg = RtkCorrections()
+                msg.header.stamp = node.get_clock().now().to_msg()
+                msg.frames = [Rtcm3Frame(data=array.array('B', frame))
+                              for frame in gathered]
+                publisher.publish(msg)
+            except Exception as e:
+                print(f"Error publishing RTCM3 corrections: {e}")
+            gathered = []
+
+        if not connected and not auto_reconnect:
+            ntrip_state['connected'] = False
+            break
+        stop_event.wait(0.02)
 
 
 def _ntrip_corrections_thread():
@@ -462,23 +664,18 @@ def _caster_feed_thread():
 
 
 def start_ntrip(config):
-    """Start native NTRIP client and corrections thread.
+    """Start NTRIP client and corrections thread.
 
     config: dict with keys caster, port, mountpoint, username, password,
             auto_reconnect, reconnect_initial_delay, reconnect_max_delay.
     Returns (success: bool, error_message: str | None).
     """
-    from jimmypaputto import gnsshat
-
-    if ntrip_state['connected']:
+    if ntrip_state['connected'] or ntrip_state['ros2_entity']:
         stop_ntrip()
 
-    hat = gps_state.get('hat')
-    if hat is None:
-        return False, 'GNSS HAT not initialized'
-
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return False, 'NTRIP requires L1/L5 GNSS RTK HAT'
+    err = _ntrip_unavailable('NTRIP')
+    if err:
+        return False, err
 
     caster_host = config.get('caster', '')
     port = int(config.get('port', 2101))
@@ -489,7 +686,8 @@ def start_ntrip(config):
     print(f"NTRIP: connecting to {caster_host}:{port}/{mountpoint}")
 
     try:
-        client = gnsshat.NtripClient(caster_host, port, mountpoint, username, password)
+        client = _ntrip_module().NtripClient(
+            caster_host, port, mountpoint, username, password)
 
         # Wire up log callback (queues entries, never touches socketio)
         client.set_log_level(2)  # Info
@@ -513,6 +711,8 @@ def start_ntrip(config):
         client.connect()
     except RuntimeError as e:
         err_msg = str(e)
+        if RUN_MODE == 'ros2':
+            return False, err_msg  # ntrip.py says it in words for the user
         if '401' in err_msg or 'Unauthorized' in err_msg:
             return False, 'Authentication failed (401 Unauthorized)'
         elif '404' in err_msg or 'Not Found' in err_msg:
@@ -525,13 +725,22 @@ def start_ntrip(config):
     except Exception as e:
         return False, f'NTRIP client error: {e}'
 
+    corrections_thread = _ntrip_corrections_thread
+    if RUN_MODE == 'ros2':
+        corrections_thread = _ros2_corrections_thread
+        try:
+            ntrip_state['ros2_entity'] = _ros2_advertise_corrections()
+        except Exception as e:
+            client.disconnect()
+            return False, f'Cannot publish on {ROS2_CORRECTIONS_TOPIC}: {e}'
+
     stop_event = threading.Event()
     ntrip_state['client'] = client
     ntrip_state['stop_event'] = stop_event
     ntrip_state['connected'] = True
     ntrip_state['config'] = config
 
-    t = _native_threading.Thread(target=_ntrip_corrections_thread, daemon=True)
+    t = _native_threading.Thread(target=corrections_thread, daemon=True)
     t.start()
     ntrip_state['corrections_thread'] = t
 
@@ -553,6 +762,8 @@ def stop_ntrip():
         except Exception as e:
             print(f"NTRIP: error stopping client: {e}")
 
+    _ros2_release(ntrip_state)
+
     was_connected = ntrip_state['connected']
     _reset_ntrip_state()
 
@@ -570,22 +781,17 @@ def _reset_ntrip_state():
 
 
 def start_caster(config):
-    """Start native NTRIP caster and feed thread.
+    """Start NTRIP caster and its feed from the HAT.
 
     config: dict with keys port, mountpoint.
     Returns (success: bool, error_message: str | None).
     """
-    from jimmypaputto import gnsshat
-
     if caster_state['running']:
         stop_caster()
 
-    hat = gps_state.get('hat')
-    if hat is None:
-        return False, 'GNSS HAT not initialized'
-
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return False, 'Caster requires L1/L5 GNSS RTK HAT'
+    err = _ntrip_unavailable('Caster')
+    if err:
+        return False, err
 
     port = int(config.get('port', 2101))
     mountpoint = config.get('mountpoint', 'GNSS')
@@ -595,7 +801,7 @@ def start_caster(config):
     print(f"Caster: starting on 0.0.0.0:{port}/{mountpoint}")
 
     try:
-        caster = gnsshat.NtripCaster("0.0.0.0", port, mountpoint)
+        caster = _ntrip_module().NtripCaster("0.0.0.0", port, mountpoint)
         if username:
             caster.set_credentials(username, password)
         if config.get('use_tls', False):
@@ -619,10 +825,20 @@ def start_caster(config):
     caster_state['running'] = True
     caster_state['config'] = config
 
-    # Only start the direct HAT feed thread when local_source is enabled.
+    # Only start the direct HAT feed when local_source is enabled.
     # By default, the caster is a pure relay — data arrives from an
     # NtripServer (POST) or external source.
-    if config.get('local_source', False):
+    if config.get('local_source', False) and RUN_MODE == 'ros2':
+        def on_fed(pvt):
+            caster.update_position(float(pvt.latitude), float(pvt.longitude))
+
+        try:
+            caster_state['ros2_entity'] = _ros2_feed_corrections(
+                caster, 'caster', on_fed)
+        except Exception as e:
+            stop_caster()
+            return False, f'Cannot subscribe to {ROS2_CORRECTIONS_TOPIC}: {e}'
+    elif config.get('local_source', False):
         stop_event = threading.Event()
         caster_state['stop_event'] = stop_event
         t = _native_threading.Thread(target=_caster_feed_thread, daemon=True)
@@ -637,6 +853,8 @@ def stop_caster():
     """Stop NTRIP caster and feed thread."""
     if caster_state['stop_event']:
         caster_state['stop_event'].set()
+
+    _ros2_release(caster_state)
 
     if caster_state['caster']:
         try:
@@ -708,17 +926,12 @@ def start_server(config):
             auto_reconnect, reconnect_initial_delay, reconnect_max_delay.
     Returns (success: bool, error_message: str | None).
     """
-    from jimmypaputto import gnsshat
-
     if server_state['running']:
         stop_server()
 
-    hat = gps_state.get('hat')
-    if hat is None:
-        return False, 'GNSS HAT not initialized'
-
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return False, 'NtripServer requires L1/L5 GNSS RTK HAT'
+    err = _ntrip_unavailable('NtripServer')
+    if err:
+        return False, err
 
     host = config.get('host', '').strip()
     port = int(config.get('port', 2101))
@@ -732,7 +945,8 @@ def start_server(config):
     print(f"NtripServer: connecting to {host}:{port}/{mountpoint}")
 
     try:
-        server = gnsshat.NtripServer(host, port, mountpoint, username, password)
+        server = _ntrip_module().NtripServer(
+            host, port, mountpoint, username, password)
         server.set_log_level(2)
         server.set_log_callback(_make_ntrip_log_callback('server'))
 
@@ -756,9 +970,16 @@ def start_server(config):
     server_state['running'] = True
     server_state['config'] = config
 
-    t = _native_threading.Thread(target=_server_feed_thread, daemon=True)
-    t.start()
-    server_state['feed_thread'] = t
+    if RUN_MODE == 'ros2':
+        try:
+            server_state['ros2_entity'] = _ros2_feed_corrections(server, 'server')
+        except Exception as e:
+            stop_server()
+            return False, f'Cannot subscribe to {ROS2_CORRECTIONS_TOPIC}: {e}'
+    else:
+        t = _native_threading.Thread(target=_server_feed_thread, daemon=True)
+        t.start()
+        server_state['feed_thread'] = t
 
     print(f"NtripServer: connected to {host}:{port}/{mountpoint}")
     return True, None
@@ -768,6 +989,8 @@ def stop_server():
     """Stop NtripServer and feed thread."""
     if server_state['stop_event']:
         server_state['stop_event'].set()
+
+    _ros2_release(server_state)
 
     if server_state['server']:
         try:
@@ -1882,6 +2105,7 @@ def ros2_reader_thread():
     """Background thread: spins an rclpy node subscribed to /gnss/[node_name/]navigation"""
     from rclpy.node import Node as RclpyNode
     from jp_gnss_hat_msgs.msg import Navigation as NavigationMsg
+    from ros2_topics import TopicViewer
 
     node = RclpyNode('jp_gnss_hat_viz')
 
@@ -1900,6 +2124,7 @@ def ros2_reader_thread():
                 gps_state['hat_name'] = hat_name
                 _safe_emit('hat_changed', {'hat_name': hat_name}, namespace='/')
 
+            gps_state['ros2_pvt'] = nav_msg.pvt
             pvt_data = ros2_nav_to_pvt_data(nav_msg)
 
             data = {
@@ -1929,6 +2154,11 @@ def ros2_reader_thread():
 
     nav_topic = f'{_ros2_topic_prefix()}/navigation'
     node.create_subscription(NavigationMsg, nav_topic, nav_callback, 10)
+    topics = TopicViewer(
+        node, nav_topic,
+        f'jp_gnss_hat_{ROS2_NODE_NAME}' if ROS2_NODE_NAME else 'jp_gnss_hat',
+        lambda payload, sid: _safe_emit('ros2_topic_message', payload, to=sid))
+    gps_state['ros2_topics'] = topics
     gps_state['ros2_node'] = node
 
     print(f"ROS 2 subscriber node spinning on {nav_topic}")
@@ -1938,11 +2168,14 @@ def ros2_reader_thread():
     try:
         while gps_state['running'] and rclpy.ok():
             rclpy.spin_once(node, timeout_sec=0.1)
+            _ros2_run_tasks()
+            topics.spin()
     except ExternalShutdownException:
         pass
 
-    node.destroy_node()
     gps_state['ros2_node'] = None
+    gps_state['ros2_topics'] = None
+    node.destroy_node()
     print("ROS 2 subscriber node stopped")
 
 
@@ -1957,8 +2190,7 @@ def index():
     """Serve main page"""
     tls_available = False
     try:
-        from jimmypaputto import gnsshat
-        tls_available = gnsshat.NtripCaster.is_tls_available()
+        tls_available = _ntrip_module().NtripCaster.is_tls_available()
     except Exception:
         pass
     return render_template('index.html', mode=RUN_MODE,
@@ -2057,6 +2289,7 @@ def api_current():
 NTRIP_TICK_PERIOD_S = 1.5
 _ntrip_clients = 0
 _ntrip_clients_lock = threading.Lock()
+_connected_sids = set()  # Socket.IO sessions of the open browser tabs
 
 
 def _build_ntrip_status_dict():
@@ -2065,7 +2298,7 @@ def _build_ntrip_status_dict():
         return {
             'state': 'disconnected',
             'connected': False,
-            'config': ntrip_state['config'],
+            'config': _without_password(ntrip_state['config']),
         }
     try:
         connected = client.is_connected()
@@ -2081,7 +2314,8 @@ def _build_ntrip_status_dict():
         state = 'error'
     else:
         state = 'disconnected'
-    return {'state': state, 'connected': connected, 'config': config}
+    return {'state': state, 'connected': connected,
+            'config': _without_password(config)}
 
 
 def _drain_ntrip_logs():
@@ -2103,6 +2337,13 @@ def _safe_get_stats(obj):
         return {}
 
 
+def _safe_call(func):
+    try:
+        return func()
+    except Exception:
+        return None
+
+
 def _build_ntrip_tick():
     """Single combined snapshot for the periodic push."""
     client_stats = {}
@@ -2110,12 +2351,23 @@ def _build_ntrip_tick():
         client_stats = _safe_get_stats(ntrip_state['client'])
 
     caster_stats = {}
-    if caster_state['running'] and caster_state['caster']:
-        caster_stats = _safe_get_stats(caster_state['caster'])
+    caster_clients = None
+    caster = caster_state['caster']
+    if caster_state['running'] and caster:
+        caster_stats = _safe_get_stats(caster)
+        caster_clients = _safe_call(caster.client_count)
 
     server_stats = {}
-    if server_state['running'] and server_state['server']:
-        server_stats = _safe_get_stats(server_state['server'])
+    server_link = None
+    server = server_state['server']
+    if server_state['running'] and server:
+        server_stats = _safe_get_stats(server)
+        if _safe_call(server.is_connected):
+            server_link = 'connected'
+        elif (server_state['config'] or {}).get('auto_reconnect'):
+            server_link = 'reconnecting'
+        else:
+            server_link = 'error'
 
     return {
         'status': _build_ntrip_status_dict(),
@@ -2125,6 +2377,8 @@ def _build_ntrip_tick():
             'caster': caster_stats,
             'server': server_stats,
         },
+        'caster_clients': caster_clients,  # None: the caster is stopped
+        'server_state': server_link,       # None: the server is stopped
     }
 
 
@@ -2151,6 +2405,7 @@ def handle_connect():
     global _ntrip_clients
     with _ntrip_clients_lock:
         _ntrip_clients += 1
+    _connected_sids.add(request.sid)
     print(f"Client connected")
     emit('connection_response', {'status': 'connected'})
 
@@ -2174,6 +2429,8 @@ def handle_disconnect():
     with _ntrip_clients_lock:
         if _ntrip_clients > 0:
             _ntrip_clients -= 1
+    _connected_sids.discard(request.sid)
+    _ros2_stop_viewing(request.sid)
     print(f"Client disconnected")
 
 
@@ -2194,13 +2451,52 @@ def handle_reset_reference():
     pass
 
 
-# ─── NTRIP Client API (native mode, RTK HAT only) ───────────────────────────
+# ─── Topics API (ros2 mode) ─────────────────────────────────────────────────
+
+@app.route('/api/ros2/topics', methods=['GET'])
+def api_ros2_topics():
+    """List of ROS 2 topics."""
+    if RUN_MODE != 'ros2':
+        return jsonify({'error': 'Topics only available in ros2 mode'}), 400
+    try:
+        return jsonify(_ros2_run(lambda: gps_state['ros2_topics'].list_topics()))
+    except Exception as e:
+        return jsonify({'error': str(e)}), 503
+
+
+@socketio.on('ros2_topic_view')
+def handle_ros2_topic_view(topic):
+    """Send messages of `topic` to this browser tab from now on (None: stop)."""
+    sid = request.sid
+    if not topic:
+        _ros2_stop_viewing(sid)
+        return {}
+    try:
+        reply = _ros2_run(lambda: gps_state['ros2_topics'].view(sid, str(topic)))
+    except Exception as e:
+        return {'error': str(e)}
+    if sid not in _connected_sids:  # closed in the meantime
+        _ros2_stop_viewing(sid)
+    return reply
+
+
+def _ros2_stop_viewing(sid):
+    if gps_state.get('ros2_topics') is None:
+        return
+    try:
+        _ros2_run(lambda: gps_state['ros2_topics'].leave(sid))
+    except Exception as e:
+        if gps_state.get('ros2_topics') is not None:  # else: the app is ending
+            print(f"Topic viewer: {e}")
+
+
+# ─── NTRIP Client API (RTK HAT only) ────────────────────────────────────────
 
 @app.route('/api/ntrip/start', methods=['POST'])
 def api_ntrip_start():
     """Start NTRIP client with given connection parameters."""
-    if RUN_MODE != 'native':
-        return jsonify({'error': 'NTRIP client only available in native mode'}), 400
+    if RUN_MODE not in ('native', 'ros2'):
+        return jsonify({'error': 'NTRIP client only available in native or ros2 mode'}), 400
     if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
         return jsonify({'error': 'NTRIP requires L1/L5 GNSS RTK HAT'}), 400
 
@@ -2222,8 +2518,8 @@ def api_ntrip_start():
 @app.route('/api/ntrip/stop', methods=['POST'])
 def api_ntrip_stop():
     """Stop NTRIP client."""
-    if RUN_MODE != 'native':
-        return jsonify({'error': 'NTRIP client only available in native mode'}), 400
+    if RUN_MODE not in ('native', 'ros2'):
+        return jsonify({'error': 'NTRIP client only available in native or ros2 mode'}), 400
 
     stop_ntrip()
     return jsonify({'success': True})
@@ -2237,7 +2533,7 @@ def api_ntrip_status():
         return jsonify({
             'state': 'disconnected',
             'connected': False,
-            'config': ntrip_state['config'],
+            'config': _without_password(ntrip_state['config']),
         })
 
     connected = client.is_connected()
@@ -2256,7 +2552,7 @@ def api_ntrip_status():
     return jsonify({
         'state': state,
         'connected': connected,
-        'config': config,
+        'config': _without_password(config),
     })
 
 
@@ -2290,8 +2586,6 @@ def api_ntrip_sourcetable():
     Query params: host, port, user (optional), password (optional).
     Returns JSON array of sourcetable entry dicts.
     """
-    from jimmypaputto import gnsshat
-
     host = request.args.get('host', '').strip()
     port = int(request.args.get('port', 2101))
     user = request.args.get('user', '').strip()
@@ -2303,7 +2597,7 @@ def api_ntrip_sourcetable():
         return jsonify({'error': 'Missing host parameter'}), 400
 
     try:
-        entries = gnsshat.fetch_sourcetable(
+        entries = _ntrip_module().fetch_sourcetable(
             host, port=port, username=user, password=password,
             timeout_ms=10000, use_tls=use_tls, verify_peer=verify_peer)
     except Exception as e:
@@ -2312,13 +2606,13 @@ def api_ntrip_sourcetable():
     return jsonify(entries)
 
 
-# ─── NTRIP Caster API (native mode, RTK HAT base only) ─────────────────────
+# ─── NTRIP Caster API (RTK HAT base only) ──────────────────────────────────
 
 @app.route('/api/caster/start', methods=['POST'])
 def api_caster_start():
     """Start NTRIP caster for RTK base mode"""
-    if RUN_MODE != 'native':
-        return jsonify({'error': 'Caster only available in native mode'}), 400
+    if RUN_MODE not in ('native', 'ros2'):
+        return jsonify({'error': 'Caster only available in native or ros2 mode'}), 400
     if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
         return jsonify({'error': 'Caster requires L1/L5 GNSS RTK HAT'}), 400
 
@@ -2346,8 +2640,8 @@ def api_caster_start():
 @app.route('/api/caster/stop', methods=['POST'])
 def api_caster_stop():
     """Stop NTRIP caster"""
-    if RUN_MODE != 'native':
-        return jsonify({'error': 'Caster only available in native mode'}), 400
+    if RUN_MODE not in ('native', 'ros2'):
+        return jsonify({'error': 'Caster only available in native or ros2 mode'}), 400
 
     stop_caster()
     _safe_emit('caster_status',
@@ -2361,7 +2655,7 @@ def api_caster_status():
     """Get current NTRIP caster status"""
     result = {
         'running': caster_state['running'],
-        'config': caster_state['config'],
+        'config': _without_password(caster_state['config']),
     }
     if caster_state['running'] and caster_state['caster']:
         try:
@@ -2382,13 +2676,13 @@ def api_caster_stats():
         return jsonify({})
 
 
-# ─── NTRIP Server API (native mode, RTK HAT base — push to remote) ─────────
+# ─── NTRIP Server API (RTK HAT base — push to remote) ──────────────────────
 
 @app.route('/api/ntrip-server/start', methods=['POST'])
 def api_server_start():
     """Start NtripServer to push corrections to a remote caster."""
-    if RUN_MODE != 'native':
-        return jsonify({'error': 'NtripServer only available in native mode'}), 400
+    if RUN_MODE not in ('native', 'ros2'):
+        return jsonify({'error': 'NtripServer only available in native or ros2 mode'}), 400
     if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
         return jsonify({'error': 'NtripServer requires L1/L5 GNSS RTK HAT'}), 400
 
@@ -2405,8 +2699,8 @@ def api_server_start():
 @app.route('/api/ntrip-server/stop', methods=['POST'])
 def api_server_stop():
     """Stop NtripServer."""
-    if RUN_MODE != 'native':
-        return jsonify({'error': 'NtripServer only available in native mode'}), 400
+    if RUN_MODE not in ('native', 'ros2'):
+        return jsonify({'error': 'NtripServer only available in native or ros2 mode'}), 400
     stop_server()
     return jsonify({'success': True})
 
@@ -2416,7 +2710,7 @@ def api_server_status():
     """Get NtripServer status."""
     result = {
         'running': server_state['running'],
-        'config': server_state['config'],
+        'config': _without_password(server_state['config']),
     }
     if server_state['running'] and server_state['server']:
         try:
@@ -2812,6 +3106,7 @@ def _ros2_set_config():
 
         gps_state['current_config'] = data
         gps_state['reference_position'] = None
+        _ros2_stop_unsuitable_ntrip((data.get('rtk') or {}).get('mode'))
         _safe_emit('config_progress',
                        {'step': 'done', 'message': 'Configuration applied successfully!'},
                        namespace='/')
@@ -2822,6 +3117,20 @@ def _ros2_set_config():
                        {'step': 'error', 'message': f'Error: {str(e)}'},
                        namespace='/')
         return jsonify({'error': str(e)}), 500
+
+
+def _ros2_stop_unsuitable_ntrip(rtk_mode):
+    """Stop the NTRIP parts that the new RTK mode (0 base, 1 rover) does not have."""
+    if rtk_mode != 1 and ntrip_state['client']:
+        stop_ntrip()
+    if rtk_mode != 0:
+        if caster_state['running']:
+            stop_caster()
+            _safe_emit('caster_status',
+                       {'state': 'stopped', 'message': 'Caster stopped — RTK mode changed'},
+                       namespace='/')
+        if server_state['running']:
+            stop_server()
 
 
 def start_gps():
@@ -2926,6 +3235,9 @@ def stop_gps():
     # Stop NTRIP client if running
     if ntrip_state['connected']:
         stop_ntrip()
+    if RUN_MODE == 'ros2':
+        stop_caster()
+        stop_server()
 
     gps_state['running'] = False
 
@@ -2947,6 +3259,8 @@ def stop_gps():
     gps_state['serial_port'] = None
     gps_state['hat'] = None
     gps_state['ros2_node'] = None
+    gps_state['ros2_topics'] = None
+    gps_state['ros2_pvt'] = None
     gps_state['reference_position'] = None
     gps_state['current_data'] = None
     gps_state['last_gga'] = None

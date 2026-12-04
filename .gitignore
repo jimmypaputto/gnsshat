@@ -6,5 +6,6 @@ build/
 examples/build/
 examples/python/__pycache__/
 examples/visualization/venv/
+examples/visualization/__pycache__/
 examples/bin/
 src/Version.hpp
