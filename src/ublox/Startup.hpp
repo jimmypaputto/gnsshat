@@ -8,9 +8,9 @@
 #include <span>
 #include <vector>
 
+#include "ublox/GnssConfig.hpp"
 #include "ublox/ICommDriver.hpp"
 #include "ublox/IUbloxConfigRegistry.hpp"
-#include "ublox/UbloxModule.hpp"
 #include "ublox/UbxParser.hpp"
 
 

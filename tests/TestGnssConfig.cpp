@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include "ublox/GnssConfig.hpp"
-#include "ublox/UbloxModule.hpp"
 
 
 using namespace JimmyPaputto;

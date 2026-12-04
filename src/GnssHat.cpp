@@ -26,7 +26,6 @@
 #include "ublox/TxReady.hpp"
 #include "ublox/UartDriver.hpp"
 #include "ublox/Ublox.hpp"
-#include "ublox/UbloxModule.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 
 

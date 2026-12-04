@@ -140,7 +140,6 @@ set(LIB_SOURCES
     src/ublox/UartDriver.cpp
     src/ublox/Ublox.cpp
     src/ublox/UbloxConfigRegistry.cpp
-    src/ublox/UbloxModule.cpp
     src/ublox/UbxCallbacks.cpp
     src/ublox/UbxFactory.cpp
     src/ublox/UbxParser.cpp

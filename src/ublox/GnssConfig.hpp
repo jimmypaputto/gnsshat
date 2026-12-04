@@ -76,6 +76,19 @@ struct GnssConfig
     bool saveToFlash{false};
 };
 
+enum class EUbloxModule : uint8_t
+{
+    M9N,
+    F9P,
+    F10T
+};
+
+GnssConfig::Constellations createDefaultsConstellations(EUbloxModule module);
+bool checkMeasurementRate(uint16_t measurementRate, EUbloxModule module,
+    std::optional<GnssConfig::Constellations> constellations,
+    const std::optional<RtkConfig>& rtk);
+bool checkConstellations(EUbloxModule module,
+    const std::optional<GnssConfig::Constellations>& constellations);
 bool checkTimepulsePinConfig(const TimepulsePinConfig& timepulsePinConfig);
 bool checkGeofencing(const std::optional<GnssConfig::Geofencing>& geofencing);
 bool checkTiming(const std::optional<TimingConfig>& timing);

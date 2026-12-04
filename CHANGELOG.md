@@ -19,11 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The constellations are always part of the configuration, so `start()` turns
   on a system that was turned off in the receiver's flash. An RTK base sends
   the RTCM messages only of the constellations it uses
-
-### Removed
-- `checkMeasurementRate()` is no longer in the public `GnssConfig.hpp`. The
-  limit depends on the HAT's u-blox module, so the check moved inside the
-  library, where `start()` runs it
+- `checkMeasurementRate()` takes the u-blox module (`EUbloxModule`), the
+  constellations and the RTK config besides the rate. The limit depends on all
+  of them, so one call checks the whole rule
 
 ### Fixed
 - The wait for the restart of the GNSS part of the receiver came only on the
