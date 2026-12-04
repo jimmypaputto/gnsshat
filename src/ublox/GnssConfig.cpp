@@ -71,25 +71,25 @@ uint8_t majorSystems(const GnssConfig::Constellations& constellations)
 }  // namespace
 
 GnssConfig::Constellations createDefaultsConstellations(
-    const EUbloxModule module)
+    const EUbloxModule ubloxSom)
 {
     GnssConfig::Constellations constellations{};
-    constellations.glonass = module != EUbloxModule::F10T;
+    constellations.glonass = ubloxSom != EUbloxModule::F10T;
     return constellations;
 }
 
 bool checkMeasurementRate(const uint16_t measurementRate,
-    const EUbloxModule module,
+    const EUbloxModule ubloxSom,
     std::optional<GnssConfig::Constellations> constellations,
     const std::optional<RtkConfig>& rtk)
 {
     if (constellations == std::nullopt)
-        constellations = createDefaultsConstellations(module);
+        constellations = createDefaultsConstellations(ubloxSom);
 
     std::span<const RateLimit> rateLimits = m9nRateLimits;
-    if (module == EUbloxModule::F9P)
+    if (ubloxSom == EUbloxModule::F9P)
         rateLimits = rtk.has_value() ? f9pRtkRateLimits : f9pRateLimits;
-    else if (module == EUbloxModule::F10T)
+    else if (ubloxSom == EUbloxModule::F10T)
         rateLimits = f10tRateLimits;
 
     const auto systems = majorSystems(*constellations);
@@ -115,7 +115,7 @@ bool checkMeasurementRate(const uint16_t measurementRate,
     return true;
 }
 
-bool checkConstellations(const EUbloxModule module,
+bool checkConstellations(const EUbloxModule ubloxSom,
     const std::optional<GnssConfig::Constellations>& constellations)
 {
     if (!constellations.has_value())
@@ -142,7 +142,7 @@ bool checkConstellations(const EUbloxModule module,
         return false;
     }
 
-    if (constellations->glonass && module == EUbloxModule::F10T)
+    if (constellations->glonass && ubloxSom == EUbloxModule::F10T)
     {
         fprintf(
             stderr,

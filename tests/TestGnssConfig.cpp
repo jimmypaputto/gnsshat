@@ -28,12 +28,12 @@ const std::optional<RtkConfig> rover =
     RtkConfig{ .mode = ERtkMode::Rover, .base = std::nullopt };
 
 // True when limit_Hz passes the check and the next rate does not.
-bool hasRateLimit(const uint16_t limit_Hz, const EUbloxModule module,
+bool hasRateLimit(const uint16_t limit_Hz, const EUbloxModule ubloxSom,
     const std::optional<GnssConfig::Constellations>& constellations,
     const std::optional<RtkConfig>& rtk = std::nullopt)
 {
-    return checkMeasurementRate(limit_Hz, module, constellations, rtk)
-        && !checkMeasurementRate(limit_Hz + 1, module, constellations, rtk);
+    return checkMeasurementRate(limit_Hz, ubloxSom, constellations, rtk)
+        && !checkMeasurementRate(limit_Hz + 1, ubloxSom, constellations, rtk);
 }
 
 }  // namespace

@@ -216,14 +216,14 @@ std::vector<uint32_t> StartupBase::navigationFilters2Registers(
 }
 
 std::vector<uint32_t> StartupBase::constellations2Registers(
-    const EUbloxModule module,
+    const EUbloxModule ubloxSom,
     std::optional<GnssConfig::Constellations> constellations)
 {
     using namespace UbxCfgKeys;
     auto& ecv = StartupBase::expectedConfigValues_;
 
     if (constellations == std::nullopt)
-        constellations = createDefaultsConstellations(module);
+        constellations = createDefaultsConstellations(ubloxSom);
 
     const std::vector<std::pair<uint32_t, bool>> constellationKeys = {
         { CFG_SIGNAL_GPS_ENA,  constellations->gps },
@@ -237,7 +237,7 @@ std::vector<uint32_t> StartupBase::constellations2Registers(
     std::vector<uint32_t> keys;
     for (const auto& [key, enabled] : constellationKeys)
     {
-        if (module == EUbloxModule::F10T && key == CFG_SIGNAL_GLO_ENA)
+        if (ubloxSom == EUbloxModule::F10T && key == CFG_SIGNAL_GLO_ENA)
             continue;
 
         ecv[key] = {static_cast<uint8_t>(enabled)};

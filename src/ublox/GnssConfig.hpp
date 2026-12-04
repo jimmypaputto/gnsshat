@@ -83,11 +83,11 @@ enum class EUbloxModule : uint8_t
     F10T
 };
 
-GnssConfig::Constellations createDefaultsConstellations(EUbloxModule module);
-bool checkMeasurementRate(uint16_t measurementRate, EUbloxModule module,
+GnssConfig::Constellations createDefaultsConstellations(EUbloxModule ubloxSom);
+bool checkMeasurementRate(uint16_t measurementRate, EUbloxModule ubloxSom,
     std::optional<GnssConfig::Constellations> constellations,
     const std::optional<RtkConfig>& rtk);
-bool checkConstellations(EUbloxModule module,
+bool checkConstellations(EUbloxModule ubloxSom,
     const std::optional<GnssConfig::Constellations>& constellations);
 bool checkTimepulsePinConfig(const TimepulsePinConfig& timepulsePinConfig);
 bool checkGeofencing(const std::optional<GnssConfig::Geofencing>& geofencing);

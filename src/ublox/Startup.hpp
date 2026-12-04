@@ -46,7 +46,7 @@ protected:
     // populated so the caller can hand them to configure().
     std::vector<uint32_t> navigationFilters2Registers(
         const std::optional<GnssConfig::NavigationFilters>& filters);
-    std::vector<uint32_t> constellations2Registers(EUbloxModule module,
+    std::vector<uint32_t> constellations2Registers(EUbloxModule ubloxSom,
         std::optional<GnssConfig::Constellations> constellations);
     bool saveCurrentConfigToFlash();
 
