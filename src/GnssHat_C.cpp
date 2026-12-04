@@ -434,6 +434,19 @@ std::optional<GnssConfig> convert_gnss_config(
         cpp_config.navigationFilters = f;
     }
 
+    if (c_config.has_constellations)
+    {
+        const auto& src = c_config.constellations;
+        cpp_config.constellations = GnssConfig::Constellations {
+            .gps = src.gps,
+            .galileo = src.galileo,
+            .beidou = src.beidou,
+            .glonass = src.glonass,
+            .qzss = src.qzss,
+            .sbas = src.sbas
+        };
+    }
+
     cpp_config.saveToFlash = c_config.save_to_flash;
  
     return cpp_config;
@@ -963,6 +976,13 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config)
     config->has_navigation_filters = false;
     std::memset(
         &config->navigation_filters, 0, sizeof(config->navigation_filters));
+    config->has_constellations = false;
+    config->constellations.gps = true;
+    config->constellations.galileo = true;
+    config->constellations.beidou = true;
+    config->constellations.glonass = true;
+    config->constellations.qzss = true;
+    config->constellations.sbas = true;
     config->save_to_flash = false;
 }
 

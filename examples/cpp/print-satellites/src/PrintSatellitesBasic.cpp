@@ -96,7 +96,15 @@ GnssConfig createDefaultConfig()
             .polarity = ETimepulsePinPolarity::RisingEdgeAtTopOfSecond
         },
         .geofencing = std::nullopt,
-        .rtk = std::nullopt
+        .rtk = std::nullopt,
+        .constellations = GnssConfig::Constellations {
+            .gps = true,
+            .galileo = true,
+            .beidou = true,
+            .glonass = true,
+            .qzss = true,
+            .sbas = true
+        }
     };
 }
 

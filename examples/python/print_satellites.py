@@ -15,7 +15,15 @@ def create_config() -> dict:
             },
             'polarity': gnsshat.TimepulsePolarity.RISING_EDGE
         },
-        'geofencing': None
+        'geofencing': None,
+        'constellations': {
+            'gps': True,
+            'galileo': True,
+            'beidou': True,
+            'glonass': True,
+            'qzss': True,
+            'sbas': True
+        }
     }
 
 

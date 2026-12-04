@@ -17,7 +17,7 @@ using namespace JimmyPaputto;
 GnssConfig createDefaultConfig()
 {
     return GnssConfig {
-        .measurementRate_Hz = 10,
+        .measurementRate_Hz = 5,
         .dynamicModel = EDynamicModel::Stationary,
         .timepulsePinConfig = TimepulsePinConfig {
             .active = true,

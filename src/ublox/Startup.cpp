@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <thread>
+#include <utility>
 #include <variant>
 
 #include "common/Utils.hpp"
@@ -214,6 +215,37 @@ std::vector<uint32_t> StartupBase::navigationFilters2Registers(
     return keys;
 }
 
+std::vector<uint32_t> StartupBase::constellations2Registers(
+    const EUbloxModule ubloxSom,
+    std::optional<GnssConfig::Constellations> constellations)
+{
+    using namespace UbxCfgKeys;
+    auto& ecv = StartupBase::expectedConfigValues_;
+
+    if (constellations == std::nullopt)
+        constellations = createDefaultsConstellations(ubloxSom);
+
+    const std::vector<std::pair<uint32_t, bool>> constellationKeys = {
+        { CFG_SIGNAL_GPS_ENA,  constellations->gps },
+        { CFG_SIGNAL_SBAS_ENA, constellations->sbas },
+        { CFG_SIGNAL_GAL_ENA,  constellations->galileo },
+        { CFG_SIGNAL_BDS_ENA,  constellations->beidou },
+        { CFG_SIGNAL_QZSS_ENA, constellations->qzss },
+        { CFG_SIGNAL_GLO_ENA,  constellations->glonass }
+    };
+
+    std::vector<uint32_t> keys;
+    for (const auto& [key, enabled] : constellationKeys)
+    {
+        if (ubloxSom == EUbloxModule::F10T && key == CFG_SIGNAL_GLO_ENA)
+            continue;
+
+        ecv[key] = {static_cast<uint8_t>(enabled)};
+        keys.push_back(key);
+    }
+    return keys;
+}
+
 enum class CFG_UART1_DATABITS : uint8_t
 {
     EIGHT = 0,
@@ -327,6 +359,31 @@ void StartupBase::baseConfig2Registers(const BaseConfig& baseConfig)
     }
 }
 
+void StartupBase::constellationRtkCorrections2Registers(
+    std::optional<GnssConfig::Constellations> constellations)
+{
+    using namespace UbxCfgKeys;
+    auto& ecv = StartupBase::expectedConfigValues_;
+
+    if (constellations == std::nullopt)
+        constellations = createDefaultsConstellations(EUbloxModule::F9P);
+
+    const std::vector<std::pair<uint32_t, bool>> rtkCorrectionKeys = {
+        { CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, constellations->gps },
+        { CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, constellations->gps },
+        { CFG_MSGOUT_RTCM_3X_TYPE1084_UART2, constellations->glonass },
+        { CFG_MSGOUT_RTCM_3X_TYPE1087_UART2, constellations->glonass },
+        { CFG_MSGOUT_RTCM_3X_TYPE1230_UART2, constellations->glonass },
+        { CFG_MSGOUT_RTCM_3X_TYPE1094_UART2, constellations->galileo },
+        { CFG_MSGOUT_RTCM_3X_TYPE1097_UART2, constellations->galileo },
+        { CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, constellations->beidou },
+        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou }
+    };
+
+    for (const auto& [key, enabled] : rtkCorrectionKeys)
+        ecv[key] = {static_cast<uint8_t>(enabled)};
+}
+
 M9NStartup::M9NStartup(ICommDriver& commDriver,
     IUbloxConfigRegistry& configRegistry, UbxParser& ubxParser)
 :	StartupBase(commDriver, configRegistry, ubxParser)
@@ -339,6 +396,8 @@ M9NStartup::M9NStartup(ICommDriver& commDriver,
     timepulsePinConfig2Registers(config.timepulsePinConfig);
     navigationFilterKeys_ =
         navigationFilters2Registers(config.navigationFilters);
+    constellationKeys_ =
+        constellations2Registers(EUbloxModule::M9N, config.constellations);
 
     constexpr uint32_t fenceUseKeys[4] = {
         UbxCfgKeys::CFG_GEOFENCE_USE_FENCE1,
@@ -510,6 +569,13 @@ bool M9NStartup::execute()
     if (!result)
     {
         fprintf(stderr, "[Startup] Navigation filter configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(constellationKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Constellation configuration failed\r\n");
         return false;
     }
 
@@ -794,6 +860,16 @@ static bool changesSpiPort(std::span<const uint8_t> valset)
     return false;
 }
 
+static bool requiresRestartGnssSubsystem(
+    const std::vector<ubxmsg::ConfigKeyValue>& values)
+{
+    using namespace UbxCfgKeys;
+    return std::ranges::any_of(values, [](const auto& value) {
+        return groupId(value.key) == groupId(CFG_SIGNAL_GPS_ENA)
+            || groupId(value.key) == groupId(CFG_SIGNAL_L5_HEALTH_OVRD);
+    });
+}
+
 bool StartupBase::awaitAck(std::span<const uint8_t> payload, EUbxMsg msgType)
 {
     bool& ack = configRegistry_.ack()[to_underlying(msgType)];
@@ -1015,6 +1091,11 @@ bool StartupBase::configure(std::span<const uint32_t> keys)
 
         configRegistry_.shouldSaveConfigToFlash(true);
 
+        constexpr auto gnssSubsystemRestartTime =
+            std::chrono::milliseconds(500);
+        if (requiresRestartGnssSubsystem(mismatches))
+            std::this_thread::sleep_for(gnssSubsystemRestartTime);
+
         configRegistry_.clearStoredConfigValues();
 
         if (!awaitAck(serializedPoll, EUbxMsg::UBX_CFG_VALGET))
@@ -1042,6 +1123,8 @@ F10TStartup::F10TStartup(ICommDriver& commDriver,
     timepulsePinConfig2Registers(config.timepulsePinConfig);
     navigationFilterKeys_ =
         navigationFilters2Registers(config.navigationFilters);
+    constellationKeys_ =
+        constellations2Registers(EUbloxModule::F10T, config.constellations);
 
     ecv[UbxCfgKeys::CFG_SIGNAL_GPS_L5_ENA]    = {0x01};
     ecv[UbxCfgKeys::CFG_SIGNAL_L5_HEALTH_OVRD] = {0x01};
@@ -1099,6 +1182,13 @@ bool F10TStartup::execute()
     if (!result)
     {
         fprintf(stderr, "[Startup] L5 signal configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(constellationKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Constellation configuration failed\r\n");
         return false;
     }
 
@@ -1247,6 +1337,7 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
     }
 
     baseConfig2Registers(config.rtk->base.value());
+    constellationRtkCorrections2Registers(config.constellations);
 }
 
 bool F9PStartup::execute()
@@ -1267,10 +1358,6 @@ bool F9PStartup::execute()
         fprintf(stderr, "[Startup] L5 signal configuration failed\r\n");
         return false;
     }
-
-    // required to wait for constellation specific subsystem restart
-    if (configRegistry_.shouldSaveConfigToFlash())
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
     constexpr std::array<uint32_t, 3> spiProtF9PKeys = {
         UbxCfgKeys::CFG_SPIINPROT_RTCM3X,

@@ -38,6 +38,17 @@ struct GnssConfig
 
     std::optional<TimingConfig> timing{};
 
+    struct Constellations
+    {
+        bool gps{true};
+        bool galileo{true};
+        bool beidou{true};
+        bool glonass{true};
+        bool qzss{true};
+        bool sbas{true};
+    };
+    std::optional<Constellations> constellations{};
+
     struct NavigationFilters
     {
         std::optional<uint8_t> minSvs{};
@@ -65,7 +76,19 @@ struct GnssConfig
     bool saveToFlash{false};
 };
 
-bool checkMeasurementRate(const uint16_t measurementRate);
+enum class EUbloxModule : uint8_t
+{
+    M9N,
+    F9P,
+    F10T
+};
+
+GnssConfig::Constellations createDefaultsConstellations(EUbloxModule ubloxSom);
+bool checkMeasurementRate(uint16_t measurementRate, EUbloxModule ubloxSom,
+    std::optional<GnssConfig::Constellations> constellations,
+    const std::optional<RtkConfig>& rtk);
+bool checkConstellations(EUbloxModule ubloxSom,
+    const std::optional<GnssConfig::Constellations>& constellations);
 bool checkTimepulsePinConfig(const TimepulsePinConfig& timepulsePinConfig);
 bool checkGeofencing(const std::optional<GnssConfig::Geofencing>& geofencing);
 bool checkTiming(const std::optional<TimingConfig>& timing);

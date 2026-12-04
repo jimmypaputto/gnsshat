@@ -4,7 +4,9 @@
 
 #include <Python.h>
 #include <structmember.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "GnssHat.h"
@@ -1986,6 +1988,60 @@ static bool validate_base_config_dict(PyObject* base_dict, const char* prefix)
     return true;
 }
 
+typedef struct
+{
+    const char* key;
+    size_t offset;
+} constellation_field_t;
+
+static const constellation_field_t constellation_fields[] = {
+    {"gps",     offsetof(jp_gnss_constellations_t, gps)},
+    {"galileo", offsetof(jp_gnss_constellations_t, galileo)},
+    {"beidou",  offsetof(jp_gnss_constellations_t, beidou)},
+    {"glonass", offsetof(jp_gnss_constellations_t, glonass)},
+    {"qzss",    offsetof(jp_gnss_constellations_t, qzss)},
+    {"sbas",    offsetof(jp_gnss_constellations_t, sbas)},
+};
+
+#define CONSTELLATION_FIELD_COUNT \
+    (sizeof(constellation_fields) / sizeof(constellation_fields[0]))
+
+static bool validate_constellations_dict(PyObject* dict)
+{
+    PyObject* key;
+    PyObject* value;
+    Py_ssize_t pos = 0;
+    while (PyDict_Next(dict, &pos, &key, &value))
+    {
+        const char* name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
+        if (!name)
+        {
+            PyErr_SetString(PyExc_TypeError,
+                "constellations keys must be strings");
+            return false;
+        }
+
+        bool known = false;
+        for (size_t i = 0; i < CONSTELLATION_FIELD_COUNT; ++i)
+            known = known || strcmp(name, constellation_fields[i].key) == 0;
+        if (!known)
+        {
+            PyErr_Format(PyExc_ValueError,
+                "constellations: unknown name '%s', use gps, galileo, beidou, "
+                "glonass, qzss or sbas", name);
+            return false;
+        }
+
+        if (!PyBool_Check(value))
+        {
+            PyErr_Format(PyExc_TypeError,
+                "constellations.%s must be a boolean", name);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool validate_config(PyObject* config_dict)
 {
     if (!config_dict)
@@ -2265,6 +2321,21 @@ static bool validate_config(PyObject* config_dict)
             if (!validate_base_config_dict(tb_dict, "timing.time_base"))
                 return false;
         }
+    }
+
+    /* ── constellations validation ─────────────────────────────────── */
+    PyObject* constellations_dict =
+        PyDict_GetItemString(config_dict, "constellations");
+    if (constellations_dict && constellations_dict != Py_None)
+    {
+        if (!PyDict_Check(constellations_dict))
+        {
+            PyErr_SetString(PyExc_TypeError,
+                "constellations must be a dictionary or None");
+            return false;
+        }
+        if (!validate_constellations_dict(constellations_dict))
+            return false;
     }
 
     /* ── save_to_flash validation ───────────────────────────────────── */
@@ -2679,6 +2750,24 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         {
             nf->has_t_acc_mask_m = true;
             nf->t_acc_mask_m = (uint16_t)PyLong_AsLong(v);
+        }
+    }
+
+    /* ── Constellations ────────────────────────────────────────────── */
+    config->has_constellations = false;
+    PyObject* constellations_dict =
+        PyDict_GetItemString(config_dict, "constellations");
+    if (constellations_dict && constellations_dict != Py_None)
+    {
+        config->has_constellations = true;
+        char* fields = (char*)&config->constellations;
+        for (size_t i = 0; i < CONSTELLATION_FIELD_COUNT; ++i)
+        {
+            PyObject* v = PyDict_GetItemString(constellations_dict,
+                constellation_fields[i].key);
+            if (v)
+                *(bool*)(fields + constellation_fields[i].offset) =
+                    PyObject_IsTrue(v);
         }
     }
 
