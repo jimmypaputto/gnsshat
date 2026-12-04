@@ -328,6 +328,7 @@ install(TARGETS gnsshat
 install(
     FILES
         src/ublox/DilutionOverPrecision.hpp
+        src/ublox/ECorrectionAge.hpp
         src/ublox/EDynamicModel.hpp
         src/ublox/EFixQuality.hpp
         src/ublox/EFixStatus.hpp

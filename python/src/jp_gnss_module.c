@@ -51,6 +51,9 @@ typedef struct
     double longitude;
     float altitude;
     float altitude_msl;
+    float velocity_north;
+    float velocity_east;
+    float velocity_down;
     float speed_over_ground;
     float speed_accuracy;
     float heading;
@@ -61,6 +64,7 @@ typedef struct
     int fix_quality;
     int fix_status;
     int fix_type;
+    PyObject* last_correction_age;
     PyObject* utc_time;   /* UtcTime object */
     PyObject* date;       /* Date object    */
 } PositionVelocityTime;
@@ -1414,6 +1418,9 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
         self->longitude = 0.0;
         self->altitude = 0.0;
         self->altitude_msl = 0.0;
+        self->velocity_north = 0.0;
+        self->velocity_east = 0.0;
+        self->velocity_down = 0.0;
         self->speed_over_ground = 0.0;
         self->speed_accuracy = 0.0;
         self->heading = 0.0;
@@ -1424,6 +1431,8 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
         self->fix_quality = 0;
         self->fix_status = 0;
         self->fix_type = 0;
+        self->last_correction_age = Py_None;
+        Py_INCREF(Py_None);
         self->utc_time = UtcTimeType.tp_alloc(&UtcTimeType, 0);
         if (self->utc_time) {
             ((UtcTime*)self->utc_time)->valid = Py_False;
@@ -1440,6 +1449,7 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
 
 static void PositionVelocityTime_dealloc(PositionVelocityTime* self)
 {
+    Py_XDECREF(self->last_correction_age);
     Py_XDECREF(self->utc_time);
     Py_XDECREF(self->date);
     Py_TYPE(self)->tp_free((PyObject*)self);
@@ -1464,6 +1474,11 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         if (date_repr) date_str = PyUnicode_AsUTF8(date_repr);
     }
 
+    char correction_age_str[16] = "None";
+    if (self->last_correction_age && self->last_correction_age != Py_None)
+        snprintf(correction_age_str, sizeof(correction_age_str), "%ld",
+            PyLong_AsLong(self->last_correction_age));
+
     char buffer[4096];
     snprintf(
         buffer,
@@ -1479,6 +1494,9 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         "    altitude_msl=%.2fm\n"
         "    latitude=%.8f°\n"
         "    longitude=%.8f°\n"
+        "    velocity_north=%.3fm/s\n"
+        "    velocity_east=%.3fm/s\n"
+        "    velocity_down=%.3fm/s\n"
         "    speed_over_ground=%.2fm/s\n"
         "    speed_accuracy=%.2fm/s\n"
         "    heading=%.2f°\n"
@@ -1486,6 +1504,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         "    satellites_used_in_fix=%d\n"
         "    horizontal_accuracy=%.2fm\n"
         "    vertical_accuracy=%.2fm\n"
+        "    last_correction_age=%s\n"
         ")",
         self->iTOW,
         self->fix_quality,
@@ -1497,13 +1516,17 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         self->altitude_msl,
         self->latitude,
         self->longitude,
+        self->velocity_north,
+        self->velocity_east,
+        self->velocity_down,
         self->speed_over_ground,
         self->speed_accuracy,
         self->heading,
         self->heading_accuracy,
         self->satellites_used_in_fix,
         self->horizontal_accuracy,
-        self->vertical_accuracy
+        self->vertical_accuracy,
+        correction_age_str
     );
 
     Py_XDECREF(utc_repr);
@@ -1547,6 +1570,27 @@ static PyMemberDef PositionVelocityTime_members[] = {
         offsetof(PositionVelocityTime, altitude_msl),
         0,
         "Altitude above MSL in meters"
+    },
+    {
+        "velocity_north",
+        T_FLOAT,
+        offsetof(PositionVelocityTime, velocity_north),
+        0,
+        "North component of the velocity in m/s"
+    },
+    {
+        "velocity_east",
+        T_FLOAT,
+        offsetof(PositionVelocityTime, velocity_east),
+        0,
+        "East component of the velocity in m/s"
+    },
+    {
+        "velocity_down",
+        T_FLOAT,
+        offsetof(PositionVelocityTime, velocity_down),
+        0,
+        "Down component of the velocity in m/s"
     },
     {
         "speed_over_ground",
@@ -1617,6 +1661,14 @@ static PyMemberDef PositionVelocityTime_members[] = {
         offsetof(PositionVelocityTime, fix_type),
         0,
         "Fix type (use FixType IntEnum to interpret)"
+    },
+    {
+        "last_correction_age",
+        T_OBJECT,
+        offsetof(PositionVelocityTime, last_correction_age),
+        READONLY,
+        "Age of the last RTK correction (use CorrectionAge IntEnum to "
+        "interpret); None on modules other than the NEO-F9P"
     },
     {
         "utc_time",
@@ -2893,7 +2945,12 @@ static inline PositionVelocityTime* PVT_alloc(void)
     PositionVelocityTime* self =
         (PositionVelocityTime*)PositionVelocityTimeType.tp_alloc(
             &PositionVelocityTimeType, 0);
-    if (self) { self->utc_time = NULL; self->date = NULL; }
+    if (self)
+    {
+        self->last_correction_age = NULL;
+        self->utc_time = NULL;
+        self->date = NULL;
+    }
     return self;
 }
 
@@ -3053,6 +3110,9 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
     pvt->longitude = nav->pvt.longitude;
     pvt->altitude = nav->pvt.altitude;
     pvt->altitude_msl = nav->pvt.altitude_msl;
+    pvt->velocity_north = nav->pvt.velocity_north;
+    pvt->velocity_east = nav->pvt.velocity_east;
+    pvt->velocity_down = nav->pvt.velocity_down;
     pvt->speed_over_ground = nav->pvt.speed_over_ground;
     pvt->speed_accuracy = nav->pvt.speed_accuracy;
     pvt->heading = nav->pvt.heading;
@@ -3063,6 +3123,22 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
     pvt->fix_quality = (int)nav->pvt.fix_quality;
     pvt->fix_status = (int)nav->pvt.fix_status;
     pvt->fix_type = (int)nav->pvt.fix_type;
+    if (nav->pvt.has_last_correction_age)
+    {
+        pvt->last_correction_age =
+            PyLong_FromLong((long)nav->pvt.last_correction_age);
+        if (!pvt->last_correction_age)
+        {
+            Py_DECREF(pvt);
+            Py_DECREF(nav_obj);
+            return NULL;
+        }
+    }
+    else
+    {
+        pvt->last_correction_age = Py_None;
+        Py_INCREF(Py_None);
+    }
 
     /* Populate UtcTime object */
     UtcTime* utc = UtcTime_alloc();
@@ -5852,6 +5928,23 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         {"FIX_3D",                   JP_GNSS_FIX_TYPE_FIX_3D},
         {"GNSS_WITH_DEAD_RECKONING", JP_GNSS_FIX_TYPE_GNSS_WITH_DEAD_RECKONING},
         {"TIME_ONLY_FIX",            JP_GNSS_FIX_TYPE_TIME_ONLY_FIX}
+    );
+
+    /* ── CorrectionAge ──────────────────────────────────────────────── */
+    MAKE_ENUM("CorrectionAge",
+        {"NOT_AVAILABLE",     JP_GNSS_CORRECTION_AGE_NOT_AVAILABLE},
+        {"UNDER_1_S",         JP_GNSS_CORRECTION_AGE_UNDER_1_S},
+        {"FROM_1_TO_2_S",     JP_GNSS_CORRECTION_AGE_FROM_1_TO_2_S},
+        {"FROM_2_TO_5_S",     JP_GNSS_CORRECTION_AGE_FROM_2_TO_5_S},
+        {"FROM_5_TO_10_S",    JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S},
+        {"FROM_10_TO_15_S",   JP_GNSS_CORRECTION_AGE_FROM_10_TO_15_S},
+        {"FROM_15_TO_20_S",   JP_GNSS_CORRECTION_AGE_FROM_15_TO_20_S},
+        {"FROM_20_TO_30_S",   JP_GNSS_CORRECTION_AGE_FROM_20_TO_30_S},
+        {"FROM_30_TO_45_S",   JP_GNSS_CORRECTION_AGE_FROM_30_TO_45_S},
+        {"FROM_45_TO_60_S",   JP_GNSS_CORRECTION_AGE_FROM_45_TO_60_S},
+        {"FROM_60_TO_90_S",   JP_GNSS_CORRECTION_AGE_FROM_60_TO_90_S},
+        {"FROM_90_TO_120_S",  JP_GNSS_CORRECTION_AGE_FROM_90_TO_120_S},
+        {"AT_LEAST_120_S",    JP_GNSS_CORRECTION_AGE_AT_LEAST_120_S}
     );
 
     /* ── TimepulsePolarity ──────────────────────────────────────────── */

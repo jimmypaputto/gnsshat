@@ -479,7 +479,8 @@ bool GnssHat::start(const GnssConfig& config)
     }
     configRegistry_ = std::make_unique<UbloxConfigRegistry>(config_);
     ubxParser_ = std::make_unique<UbxParser>(
-        *configRegistry_, navigationStore_, timeMarkNotifier_
+        *configRegistry_, navigationStore_, timeMarkNotifier_,
+        ubloxModule<StartupStrategy>()
     );
     startupStrategy_ = std::make_unique<StartupStrategy>(
         *commDriver_, *configRegistry_, *ubxParser_
@@ -853,6 +854,41 @@ std::string eFixType2string(const EFixType e)
         return "GnssWithDeadReckoning";
     case EFixType::TimeOnlyFix:
         return "TimeOnlyFix";
+    default:
+        return "Unknown";
+    }
+}
+
+std::string correctionAge2string(const ECorrectionAge e)
+{
+    switch (e)
+    {
+    case ECorrectionAge::NotAvailable:
+        return "Not available";
+    case ECorrectionAge::Under1s:
+        return "0-1 s";
+    case ECorrectionAge::From1To2s:
+        return "1-2 s";
+    case ECorrectionAge::From2To5s:
+        return "2-5 s";
+    case ECorrectionAge::From5To10s:
+        return "5-10 s";
+    case ECorrectionAge::From10To15s:
+        return "10-15 s";
+    case ECorrectionAge::From15To20s:
+        return "15-20 s";
+    case ECorrectionAge::From20To30s:
+        return "20-30 s";
+    case ECorrectionAge::From30To45s:
+        return "30-45 s";
+    case ECorrectionAge::From45To60s:
+        return "45-60 s";
+    case ECorrectionAge::From60To90s:
+        return "60-90 s";
+    case ECorrectionAge::From90To120s:
+        return "90-120 s";
+    case ECorrectionAge::AtLeast120s:
+        return "120 s or more";
     default:
         return "Unknown";
     }

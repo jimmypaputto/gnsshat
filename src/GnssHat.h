@@ -66,6 +66,23 @@ typedef enum
 
 typedef enum
 {
+    JP_GNSS_CORRECTION_AGE_NOT_AVAILABLE     = 0,
+    JP_GNSS_CORRECTION_AGE_UNDER_1_S         = 1,
+    JP_GNSS_CORRECTION_AGE_FROM_1_TO_2_S     = 2,
+    JP_GNSS_CORRECTION_AGE_FROM_2_TO_5_S     = 3,
+    JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S    = 4,
+    JP_GNSS_CORRECTION_AGE_FROM_10_TO_15_S   = 5,
+    JP_GNSS_CORRECTION_AGE_FROM_15_TO_20_S   = 6,
+    JP_GNSS_CORRECTION_AGE_FROM_20_TO_30_S   = 7,
+    JP_GNSS_CORRECTION_AGE_FROM_30_TO_45_S   = 8,
+    JP_GNSS_CORRECTION_AGE_FROM_45_TO_60_S   = 9,
+    JP_GNSS_CORRECTION_AGE_FROM_60_TO_90_S   = 10,
+    JP_GNSS_CORRECTION_AGE_FROM_90_TO_120_S  = 11,
+    JP_GNSS_CORRECTION_AGE_AT_LEAST_120_S    = 12
+} jp_gnss_correction_age_t;
+
+typedef enum
+{
     JP_GNSS_TIMEPULSE_POLARITY_FALLING_EDGE = 0x0,
     JP_GNSS_TIMEPULSE_POLARITY_RISING_EDGE  = 0x1
 } jp_gnss_timepulse_polarity_t;
@@ -216,6 +233,9 @@ typedef struct
     double latitude;
     double longitude;
 
+    float velocity_north;
+    float velocity_east;
+    float velocity_down;
     float speed_over_ground;
     float speed_accuracy;
     float heading;
@@ -225,6 +245,9 @@ typedef struct
 
     float horizontal_accuracy;
     float vertical_accuracy;
+
+    bool has_last_correction_age;
+    jp_gnss_correction_age_t last_correction_age;
 } jp_gnss_position_velocity_time_t;
 
 typedef struct
@@ -658,6 +681,7 @@ void jp_gnss_rtcm3_frame_free(jp_gnss_rtcm3_frame_t* frame);
 const char* jp_gnss_fix_quality_to_string(jp_gnss_fix_quality_t quality);
 const char* jp_gnss_fix_status_to_string(jp_gnss_fix_status_t status);
 const char* jp_gnss_fix_type_to_string(jp_gnss_fix_type_t type);
+const char* jp_gnss_correction_age_to_string(jp_gnss_correction_age_t age);
 const char* jp_gnss_jamming_state_to_string(jp_gnss_jamming_state_t state);
 const char* jp_gnss_antenna_status_to_string(jp_gnss_antenna_status_t status);
 const char* jp_gnss_antenna_power_to_string(jp_gnss_antenna_power_t power);

@@ -46,6 +46,20 @@ static_assert(static_cast<int>(EFixType::Fix3D) == JP_GNSS_FIX_TYPE_FIX_3D);
 static_assert(static_cast<int>(EFixType::GnssWithDeadReckoning) == JP_GNSS_FIX_TYPE_GNSS_WITH_DEAD_RECKONING);
 static_assert(static_cast<int>(EFixType::TimeOnlyFix) == JP_GNSS_FIX_TYPE_TIME_ONLY_FIX);
 
+static_assert(static_cast<int>(ECorrectionAge::NotAvailable) == JP_GNSS_CORRECTION_AGE_NOT_AVAILABLE);
+static_assert(static_cast<int>(ECorrectionAge::Under1s) == JP_GNSS_CORRECTION_AGE_UNDER_1_S);
+static_assert(static_cast<int>(ECorrectionAge::From1To2s) == JP_GNSS_CORRECTION_AGE_FROM_1_TO_2_S);
+static_assert(static_cast<int>(ECorrectionAge::From2To5s) == JP_GNSS_CORRECTION_AGE_FROM_2_TO_5_S);
+static_assert(static_cast<int>(ECorrectionAge::From5To10s) == JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S);
+static_assert(static_cast<int>(ECorrectionAge::From10To15s) == JP_GNSS_CORRECTION_AGE_FROM_10_TO_15_S);
+static_assert(static_cast<int>(ECorrectionAge::From15To20s) == JP_GNSS_CORRECTION_AGE_FROM_15_TO_20_S);
+static_assert(static_cast<int>(ECorrectionAge::From20To30s) == JP_GNSS_CORRECTION_AGE_FROM_20_TO_30_S);
+static_assert(static_cast<int>(ECorrectionAge::From30To45s) == JP_GNSS_CORRECTION_AGE_FROM_30_TO_45_S);
+static_assert(static_cast<int>(ECorrectionAge::From45To60s) == JP_GNSS_CORRECTION_AGE_FROM_45_TO_60_S);
+static_assert(static_cast<int>(ECorrectionAge::From60To90s) == JP_GNSS_CORRECTION_AGE_FROM_60_TO_90_S);
+static_assert(static_cast<int>(ECorrectionAge::From90To120s) == JP_GNSS_CORRECTION_AGE_FROM_90_TO_120_S);
+static_assert(static_cast<int>(ECorrectionAge::AtLeast120s) == JP_GNSS_CORRECTION_AGE_AT_LEAST_120_S);
+
 static_assert(static_cast<int>(ETimepulsePinPolarity::FallingEdgeAtTopOfSecond) == JP_GNSS_TIMEPULSE_POLARITY_FALLING_EDGE);
 static_assert(static_cast<int>(ETimepulsePinPolarity::RisingEdgeAtTopOfSecond) == JP_GNSS_TIMEPULSE_POLARITY_RISING_EDGE);
 
@@ -486,6 +500,9 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.altitude_msl = cpp_nav.pvt.altitudeMSL;
     c_nav.pvt.latitude = cpp_nav.pvt.latitude;
     c_nav.pvt.longitude = cpp_nav.pvt.longitude;
+    c_nav.pvt.velocity_north = cpp_nav.pvt.velocityNorth;
+    c_nav.pvt.velocity_east = cpp_nav.pvt.velocityEast;
+    c_nav.pvt.velocity_down = cpp_nav.pvt.velocityDown;
     c_nav.pvt.speed_over_ground = cpp_nav.pvt.speedOverGround;
     c_nav.pvt.speed_accuracy = cpp_nav.pvt.speedAccuracy;
     c_nav.pvt.heading = cpp_nav.pvt.heading;
@@ -493,6 +510,10 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.satellites_used_in_fix = cpp_nav.pvt.satellitesUsedInFix;
     c_nav.pvt.horizontal_accuracy = cpp_nav.pvt.horizontalAccuracy;
     c_nav.pvt.vertical_accuracy = cpp_nav.pvt.verticalAccuracy;
+    c_nav.pvt.has_last_correction_age =
+        cpp_nav.pvt.lastCorrectionAge.has_value();
+    c_nav.pvt.last_correction_age = static_cast<jp_gnss_correction_age_t>(
+        cpp_nav.pvt.lastCorrectionAge.value_or(ECorrectionAge::NotAvailable));
     
     c_nav.geofencing.cfg.pio_pin_number = cpp_nav.geofencing.cfg.pioPinNumber;
     c_nav.geofencing.cfg.pin_polarity = convert_pio_pin_polarity(
@@ -900,6 +921,13 @@ const char* jp_gnss_fix_type_to_string(jp_gnss_fix_type_t type)
 {
     thread_local std::string result;
     result = Utils::eFixType2string(convert_fix_type(type));
+    return result.c_str();
+}
+
+const char* jp_gnss_correction_age_to_string(jp_gnss_correction_age_t age)
+{
+    thread_local std::string result;
+    result = Utils::correctionAge2string(static_cast<ECorrectionAge>(age));
     return result.c_str();
 }
 

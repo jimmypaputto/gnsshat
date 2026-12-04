@@ -279,6 +279,9 @@ fields instead.
 | `longitude` | `float` | Degrees |
 | `altitude` | `float` | Above WGS84 ellipsoid (m) |
 | `altitude_msl` | `float` | Above mean sea level (m) |
+| `velocity_north` | `float` | North component of the velocity (m/s) |
+| `velocity_east` | `float` | East component of the velocity (m/s) |
+| `velocity_down` | `float` | Down component of the velocity (m/s) |
 | `speed_over_ground` | `float` | m/s |
 | `speed_accuracy` | `float` | m/s |
 | `heading` | `float` | Degrees |
@@ -289,8 +292,14 @@ fields instead.
 | `fix_quality` | `int` | `FixQuality` enum value |
 | `fix_status` | `int` | `FixStatus` enum value |
 | `fix_type` | `int` | `FixType` enum value |
+| `last_correction_age` | `int` or `None` | `CorrectionAge` enum value: age of the last RTK correction; `None` on HATs other than the RTK HAT (NEO-F9P) |
 | `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.accuracy` (ns) |
 | `date` | `Date` | `.day`, `.month`, `.year`, `.valid` |
+
+`utc_time.valid` and `date.valid` are `True` only once the receiver vouches
+for the value: the time has to be fully resolved, and a receiver that reports
+confirmation has to have confirmed the date and the time. Right after a cold
+start the date can be wrong while `date.valid` is `False`.
 
 ### DilutionOverPrecision
 
@@ -475,6 +484,7 @@ All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
 | `FixQuality` | `INVALID`, `GPS_FIX_2D_3D`, `DGNSS`, `PPS_FIX`, `FIXED_RTK`, `FLOAT_RTK`, `DEAD_RECKONING` |
 | `FixStatus` | `VOID`, `ACTIVE` |
 | `FixType` | `NO_FIX`, `DEAD_RECKONING_ONLY`, `FIX_2D`, `FIX_3D`, `GNSS_WITH_DEAD_RECKONING`, `TIME_ONLY_FIX` |
+| `CorrectionAge` | `NOT_AVAILABLE`, `UNDER_1_S`, `FROM_1_TO_2_S`, `FROM_2_TO_5_S`, `FROM_5_TO_10_S`, `FROM_10_TO_15_S`, `FROM_15_TO_20_S`, `FROM_20_TO_30_S`, `FROM_30_TO_45_S`, `FROM_45_TO_60_S`, `FROM_60_TO_90_S`, `FROM_90_TO_120_S`, `AT_LEAST_120_S` |
 | `GeofenceStatus` | `UNKNOWN`, `INSIDE`, `OUTSIDE` |
 | `GeofencingStatus` | `NOT_AVAILABLE`, `ACTIVE` |
 | `RfBand` | `UNKNOWN`, `L1`, `L2`, `L3`, `L5`, `L2_OR_L5` |

@@ -159,7 +159,8 @@ struct StartupHarness
     UbloxConfigRegistry configRegistry{config};
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier};
+    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
+        EUbloxModule::M9N};
     FakeReceiver receiver;
     TestableStartup startup{receiver, configRegistry, parser};
 };
@@ -188,7 +189,8 @@ class M9NStartupRun
 public:
     explicit M9NStartupRun(const GnssConfig& config)
     :   configRegistry(config),
-        parser(configRegistry, navigationStore, timeMarkNotifier),
+        parser(configRegistry, navigationStore, timeMarkNotifier,
+            EUbloxModule::M9N),
         startup(receiver, configRegistry, parser)
     {
         result = startup.execute();
@@ -209,7 +211,8 @@ class F9PStartupRun
 public:
     explicit F9PStartupRun(const GnssConfig& config)
     :   configRegistry(config),
-        parser(configRegistry, navigationStore, timeMarkNotifier),
+        parser(configRegistry, navigationStore, timeMarkNotifier,
+            EUbloxModule::F9P),
         startup(receiver, configRegistry, parser)
     {
         result = startup.execute();
@@ -300,7 +303,7 @@ TEST(StartupConstellations, TheF10TDoesNotTouchGlonass)
     UbloxConfigRegistry configRegistry { config };
     NavigationStore store;
     Notifier timeMark;
-    UbxParser parser { configRegistry, store, timeMark };
+    UbxParser parser { configRegistry, store, timeMark, EUbloxModule::F10T };
     FakeReceiver receiver;
     PreparedF10TStartup startup { receiver, configRegistry, parser };
 

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -63,7 +64,7 @@ protected:
         frame[14] = 12;  // hh
         frame[15] = 30;  // mm
         frame[16] = 45;  // ss
-        frame[17] = 0x03; // validDate (bit 0), validTime (bit 1)
+        frame[17] = 0x07; // validDate, validTime, fullyResolved
 
         // tAcc at offset 18
         int32_t tAcc = 50;
@@ -75,6 +76,7 @@ protected:
 
         frame[26] = 0x03; // fixType = Fix3D
         frame[27] = 0x01; // gnssFixOK (bit 0)
+        frame[28] = 0xE0; // confirmedAvai, confirmedDate, confirmedTime
         frame[29] = 12;   // numSV
 
         // lon at offset 30: 12.4567890° → 124567890
@@ -100,6 +102,14 @@ protected:
         // vAcc at offset 50: 3200 mm → 3.2 m
         uint32_t vAcc = 3200;
         std::memcpy(&frame[50], &vAcc, 4);
+
+        // velN, velE, velD at offsets 54, 58, 62 in mm/s
+        int32_t velN = 1200;
+        std::memcpy(&frame[54], &velN, 4);
+        int32_t velE = -900;
+        std::memcpy(&frame[58], &velE, 4);
+        int32_t velD = -35;
+        std::memcpy(&frame[62], &velD, 4);
 
         // speed at offset 66: 1500 mm/s → 1.5 m/s
         int32_t speed = 1500;
@@ -143,10 +153,46 @@ TEST_F(NavPvtTest, DeserializesDateAndTime)
     EXPECT_EQ(pvt.iTOW, 304245200u);
 }
 
-TEST_F(NavPvtTest, ValidDateWithoutValidTime)
+TEST_F(NavPvtTest, ValidityFollowsEveryCombinationOfFlags)
+{
+    for (int bits = 0; bits < 64; bits++)
+    {
+        SCOPED_TRACE(bits);
+        const bool validDate = bits & 0x01;
+        const bool validTime = bits & 0x02;
+        const bool fullyResolved = bits & 0x04;
+        const bool confirmedAvai = bits & 0x08;
+        const bool confirmedDate = bits & 0x10;
+        const bool confirmedTime = bits & 0x20;
+
+        auto frame = buildPvtFrame();
+        frame[17] = bits & 0x07;
+        frame[28] = (bits >> 3) << 5;
+        UBX_NAV_PVT msg;
+        ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+        EXPECT_EQ(msg.pvt().date.valid,
+            validDate && (!confirmedAvai || confirmedDate));
+        EXPECT_EQ(msg.pvt().utc.valid,
+            validTime && fullyResolved && (!confirmedAvai || confirmedTime));
+    }
+}
+
+TEST_F(NavPvtTest, UnconfirmedDateAndTimeAreNotValid)
 {
     auto frame = buildPvtFrame();
-    frame[17] = 0x01;  // validDate only
+    frame[28] = 0x20;
+    UBX_NAV_PVT msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+    EXPECT_FALSE(msg.pvt().date.valid);
+    EXPECT_FALSE(msg.pvt().utc.valid);
+}
+
+TEST_F(NavPvtTest, TimeNotFullyResolvedIsNotValid)
+{
+    auto frame = buildPvtFrame();
+    frame[17] = 0x03;
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
@@ -154,14 +200,14 @@ TEST_F(NavPvtTest, ValidDateWithoutValidTime)
     EXPECT_FALSE(msg.pvt().utc.valid);
 }
 
-TEST_F(NavPvtTest, ValidTimeWithoutValidDate)
+TEST_F(NavPvtTest, WithoutConfirmationInfoValidFlagsAreEnough)
 {
     auto frame = buildPvtFrame();
-    frame[17] = 0x02;  // validTime only
+    frame[28] = 0x00;
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
-    EXPECT_FALSE(msg.pvt().date.valid);
+    EXPECT_TRUE(msg.pvt().date.valid);
     EXPECT_TRUE(msg.pvt().utc.valid);
 }
 
@@ -204,6 +250,44 @@ TEST_F(NavPvtTest, DeserializesAccuracyAndSpeed)
     EXPECT_NEAR(pvt.heading, 180.0f, 0.01f);
     EXPECT_NEAR(pvt.speedAccuracy, 0.5f, 0.01f);
     EXPECT_NEAR(pvt.headingAccuracy, 10.0f, 0.01f);
+}
+
+TEST_F(NavPvtTest, DeserializesSignedNedVelocity)
+{
+    auto frame = buildPvtFrame();
+    UBX_NAV_PVT msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+    EXPECT_FLOAT_EQ(msg.pvt().velocityNorth, 1.2f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityEast, -0.9f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityDown, -0.035f);
+
+    int32_t velN = -2500;
+    std::memcpy(&frame[54], &velN, 4);
+    int32_t velE = 40;
+    std::memcpy(&frame[58], &velE, 4);
+    int32_t velD = 1001;
+    std::memcpy(&frame[62], &velD, 4);
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+    EXPECT_FLOAT_EQ(msg.pvt().velocityNorth, -2.5f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityEast, 0.04f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityDown, 1.001f);
+}
+
+TEST_F(NavPvtTest, CorrectionAgeCodesAboveTwelveMeanAtLeast120s)
+{
+    for (uint16_t code = 0; code < 16; code++)
+    {
+        SCOPED_TRACE(code);
+        auto frame = buildPvtFrame();
+        const uint16_t flags3 = 0xFFE1 | (code << 1);
+        std::memcpy(&frame[84], &flags3, 2);
+        UBX_NAV_PVT msg;
+        ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+        ASSERT_TRUE(msg.pvt().lastCorrectionAge.has_value());
+        EXPECT_EQ(*msg.pvt().lastCorrectionAge,
+            ECorrectionAge(std::min<uint16_t>(code, 12)));
+    }
 }
 
 TEST_F(NavPvtTest, DGNSSQuality)

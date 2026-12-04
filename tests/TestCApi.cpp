@@ -186,6 +186,41 @@ TEST(CApi, WaitForEventTimesOutThenStops)
     jp_gnss_hat_destroy(hat);
 }
 
+TEST(CApi, NavigationCarriesNedVelocityAndCorrectionAge)
+{
+    Navigation navigation = Navigation();
+    navigation.pvt.velocityNorth = -1.25f;
+    navigation.pvt.velocityEast = 0.5f;
+    navigation.pvt.velocityDown = 0.02f;
+    navigation.pvt.lastCorrectionAge = ECorrectionAge::From5To10s;
+    FakeHat fake(navigation);
+    jp_gnss_hat hat { &fake };
+
+    jp_gnss_navigation_t converted;
+    ASSERT_TRUE(jp_gnss_hat_get_navigation(&hat, &converted));
+
+    EXPECT_FLOAT_EQ(converted.pvt.velocity_north, -1.25f);
+    EXPECT_FLOAT_EQ(converted.pvt.velocity_east, 0.5f);
+    EXPECT_FLOAT_EQ(converted.pvt.velocity_down, 0.02f);
+    EXPECT_TRUE(converted.pvt.has_last_correction_age);
+    EXPECT_EQ(converted.pvt.last_correction_age,
+        JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S);
+    EXPECT_STREQ(
+        jp_gnss_correction_age_to_string(converted.pvt.last_correction_age),
+        "5-10 s");
+}
+
+TEST(CApi, NavigationWithoutCorrectionAgeHasNone)
+{
+    FakeHat fake { Navigation() };
+    jp_gnss_hat hat { &fake };
+
+    jp_gnss_navigation_t converted;
+    ASSERT_TRUE(jp_gnss_hat_get_navigation(&hat, &converted));
+
+    EXPECT_FALSE(converted.pvt.has_last_correction_age);
+}
+
 TEST(CApi, NavigationCarriesEverySatellite)
 {
     Navigation navigation = Navigation();

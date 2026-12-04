@@ -244,7 +244,8 @@ struct M9NHarness
     Notifier timeMarkNotifier;
     Notifier txReadyNotifier;
     Notifier navigationNotifier;
-    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier};
+    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
+        EUbloxModule::M9N};
     FakeSpiDriver driver;
     M9NRun run{driver, parser, txReadyNotifier, navigationNotifier};
     std::stop_source stop;
@@ -335,7 +336,8 @@ TEST(RunAllocations, ParserCarriesFramesAcrossReadsWithoutAllocating)
     UbloxConfigRegistry configRegistry(config);
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxParser parser(configRegistry, navigationStore, timeMarkNotifier);
+    UbxParser parser(configRegistry, navigationStore, timeMarkNotifier,
+        EUbloxModule::F10T);
     std::vector<uint8_t> buffer(8192);
 
     const auto feed = [&](const std::vector<uint8_t>& stream) {
@@ -510,6 +512,7 @@ TEST(NavigationStore, IsZeroBeforeTheFirstMessage)
     EXPECT_EQ(navigation.pvt.satellitesUsedInFix, 0);
     EXPECT_EQ(navigation.dop.geometric, 0.0f);
     EXPECT_EQ(navigation.geofencing.cfg.confidenceLevel, 0);
+    EXPECT_FALSE(navigation.pvt.lastCorrectionAge.has_value());
 
     store->~NavigationStore();
 }
@@ -569,6 +572,33 @@ TEST(NavigationEpoch, FirstEpochWithoutPvtIsNotReported)
     hat.receive(concat({ navSat(10, 1), navEoe(1) }));
 
     EXPECT_FALSE(hat.notified());
+}
+
+TEST(NavigationEpoch, OnlyTheF9PReportsCorrectionAge)
+{
+    std::vector<uint8_t> pvtPayload(92, 0);
+    putITOW(pvtPayload, 1000u);
+    pvtPayload[78] = 0x04;
+    const auto epoch = concat({ ubxFrame(0x01, 0x07, pvtPayload), navEoe(1) });
+
+    for (const auto ubloxSom :
+        { EUbloxModule::M9N, EUbloxModule::F9P, EUbloxModule::F10T })
+    {
+        GnssConfig config{};
+        UbloxConfigRegistry configRegistry(config);
+        NavigationStore navigationStore;
+        Notifier timeMarkNotifier;
+        UbxParser parser(configRegistry, navigationStore, timeMarkNotifier,
+            ubloxSom);
+        parser.parse(epoch);
+
+        const auto correctionAge =
+            navigationStore.navigation().pvt.lastCorrectionAge;
+        if (ubloxSom == EUbloxModule::F9P)
+            EXPECT_EQ(correctionAge, ECorrectionAge::From1To2s);
+        else
+            EXPECT_EQ(correctionAge, std::nullopt);
+    }
 }
 
 TEST(NavigationEpoch, MonitorMessagesDoNotNotify)

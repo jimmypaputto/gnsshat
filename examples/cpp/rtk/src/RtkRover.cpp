@@ -17,6 +17,7 @@
 #include <cstring>
 #include <memory>
 #include <stop_token>
+#include <string>
 #include <thread>
 
 #include <jimmypaputto/GnssHat.hpp>
@@ -141,12 +142,17 @@ auto main(int argc, char* argv[]) -> int
     while (const auto nav = ubxHat->waitAndGetFreshNavigation())
     {
         const auto& pvt = nav->pvt;
-        printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d\r\n",
+        const std::string correctionAge = pvt.lastCorrectionAge
+            ? Utils::correctionAge2string(*pvt.lastCorrectionAge)
+            : "n/a";
+        printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d  "
+            "correction age=%s\r\n",
             Utils::utcTimeFromGnss_ISO8601(pvt).c_str(),
             Utils::eFixQuality2string(pvt.fixQuality).c_str(),
             Utils::eFixType2string(pvt.fixType).c_str(),
             pvt.latitude, pvt.longitude,
-            pvt.altitude, pvt.satellitesUsedInFix
+            pvt.altitude, pvt.satellitesUsedInFix,
+            correctionAge.c_str()
         );
     }
 

@@ -158,12 +158,18 @@ int main(int argc, char* argv[])
     {
         apply_corrections(gnss, client);
 
-        printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d\r\n",
+        const char* correction_age = navigation.pvt.has_last_correction_age
+            ? jp_gnss_correction_age_to_string(
+                navigation.pvt.last_correction_age)
+            : "n/a";
+        printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d  "
+            "correction age=%s\r\n",
             jp_gnss_utc_time_iso8601(&navigation.pvt),
             jp_gnss_fix_quality_to_string(navigation.pvt.fix_quality),
             jp_gnss_fix_type_to_string(navigation.pvt.fix_type),
             navigation.pvt.latitude, navigation.pvt.longitude,
-            navigation.pvt.altitude, navigation.pvt.satellites_used_in_fix
+            navigation.pvt.altitude, navigation.pvt.satellites_used_in_fix,
+            correction_age
         );
     }
 

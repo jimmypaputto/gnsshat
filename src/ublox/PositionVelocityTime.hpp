@@ -5,6 +5,9 @@
 #ifndef POSITION_VELOCITY_TIME_HPP_
 #define POSITION_VELOCITY_TIME_HPP_
 
+#include <optional>
+
+#include "ECorrectionAge.hpp"
 #include "EFixQuality.hpp"
 #include "EFixStatus.hpp"
 #include "EFixType.hpp"
@@ -48,6 +51,9 @@ struct PositionVelocityTime
     double latitude;
     double longitude;
 
+    float velocityNorth;
+    float velocityEast;
+    float velocityDown;
     float speedOverGround;
     float speedAccuracy;
     float heading;
@@ -57,6 +63,8 @@ struct PositionVelocityTime
 
     float horizontalAccuracy;
     float verticalAccuracy;
+
+    std::optional<ECorrectionAge> lastCorrectionAge;
 };
 
 }  // JimmyPaputto

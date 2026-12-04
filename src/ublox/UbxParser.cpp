@@ -24,10 +24,11 @@ namespace JimmyPaputto
 {
 
 UbxParser::UbxParser(IUbloxConfigRegistry& configRegistry,
-    NavigationStore& navigationStore, Notifier& timeMarkNotifier)
+    NavigationStore& navigationStore, Notifier& timeMarkNotifier,
+    EUbloxModule ubloxSom)
 :   endFrameIt_(frames_.begin()),
     configRegistry_(configRegistry),
-    ubxCallbacks_(configRegistry, navigationStore, timeMarkNotifier)
+    ubxCallbacks_(configRegistry, navigationStore, timeMarkNotifier, ubloxSom)
 {
 }
 

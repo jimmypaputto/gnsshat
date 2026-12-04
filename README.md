@@ -417,13 +417,17 @@ QZSS and SBAS do not change the limit. A combination that is not in the table ha
 
 | Field | Source UBX Message | Contents |
 |-------|-------------------|----------|
-| `pvt` | UBX-NAV-PVT | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), speed, heading, accuracy estimates, number of satellites used in the fix, UTC time (with the signed `nano` fraction) & date |
+| `pvt` | UBX-NAV-PVT | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), velocity north/east/down, speed, heading, accuracy estimates, number of satellites used in the fix, UTC time (with the signed `nano` fraction) & date, age of the last RTK correction (NEO-F9P only) |
 | `dop` | UBX-NAV-DOP | Geometric, position, time, vertical, horizontal, northing, easting DOP |
 | `satellites` | UBX-NAV-SAT | Per-satellite info (up to 255): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag |
 | `rfBlocks` | UBX-MON-RF | Per-RF-band (up to 2): jamming state, antenna status/power, noise, AGC, I/Q imbalance |
 | `geofencing` | UBX-NAV-GEOFENCE | Combined and per-fence state (Unknown/Inside/Outside), geofence config readback |
 
 A fresh `Navigation` is reported once the receiver has sent every message of the epoch (it ends each epoch with UBX-NAV-EOE).
+
+`pvt.date.valid` and `pvt.utc.valid` say whether the date and the time of day can be trusted, not only whether the receiver has some value. `utc.valid` requires the time to be valid and fully resolved (no remaining ambiguity of whole seconds). On a receiver that reports confirmation (UBX-NAV-PVT `confirmedAvai`), both also require the date or time to be confirmed by a second, independent source. After a cold start this takes from a few seconds to a few minutes, and until then the receiver can report a wrong date.
+
+`pvt.lastCorrectionAge` is the age of the last RTK correction applied, in the ranges u-blox reports (`ECorrectionAge`). It is set only on the NEO-F9P (RTK HAT) and is `std::nullopt` on the other HATs; in C `has_last_correction_age` is false and in Python `last_correction_age` is `None`.
 
 Full field documentation is in the C++ headers: [`Navigation.hpp`](src/ublox/Navigation.hpp), [`PositionVelocityTime.hpp`](src/ublox/PositionVelocityTime.hpp), [`DilutionOverPrecision.hpp`](src/ublox/DilutionOverPrecision.hpp), [`SatelliteInfo.hpp`](src/ublox/SatelliteInfo.hpp), [`RFBlock.hpp`](src/ublox/RFBlock.hpp), [`Geofencing.hpp`](src/ublox/Geofencing.hpp).
 

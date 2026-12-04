@@ -200,6 +200,9 @@ void printNavigationTable(const Navigation& navigation, const std::string& hatNa
     drawHorizontalLine(42, '-');
     printf("+\n");
     
+    printTableRow("Velocity North", formatDouble(navigation.pvt.velocityNorth, 3) + " m/s");
+    printTableRow("Velocity East", formatDouble(navigation.pvt.velocityEast, 3) + " m/s");
+    printTableRow("Velocity Down", formatDouble(navigation.pvt.velocityDown, 3) + " m/s");
     printTableRow("Speed Over Ground", formatDouble(navigation.pvt.speedOverGround, 2) + " m/s");
     printTableRow("Speed Accuracy", formatDouble(navigation.pvt.speedAccuracy, 2) + " m/s");
     printTableRow("Heading", formatDouble(navigation.pvt.heading, 2) + "°");

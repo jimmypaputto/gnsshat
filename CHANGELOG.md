@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Visualization app: the Configuration tab has a Constellations section, and
   the rate field shows the limit for the HAT and the chosen constellations. In
   `ros2` mode it needs a node whose `GnssConfig` carries the constellations
+- The velocity was reported only as ground speed and heading, without its
+  north, east and down components. `PositionVelocityTime` now has
+  `velocityNorth`, `velocityEast` and `velocityDown` in m/s (C and Python
+  `velocity_north`, `velocity_east`, `velocity_down`)
+- An RTK rover could not tell how old the corrections in its solution were.
+  On the RTK HAT `lastCorrectionAge` (`ECorrectionAge`; C
+  `last_correction_age` with `has_last_correction_age`, Python
+  `CorrectionAge` or `None`) gives the age range that UBX-NAV-PVT reports
 
 ### Changed
 - `start()` rejects a measurement rate above the limit that the u-blox data
@@ -31,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   now `satellitesUsedInFix` (`satellites_used_in_fix`)
 
 ### Fixed
+- `date.valid` and `utc.valid` were true as soon as the receiver had a date or
+  time, which after a cold start could still be wrong. They now also require
+  a fully resolved time and, when the receiver reports confirmation, a
+  confirmed date and time
 - The wait for the restart of the GNSS part of the receiver came only on the
   RTK HAT and not right after the change that needs it. It now follows every
   change of the signal configuration, on all HATs

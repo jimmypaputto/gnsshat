@@ -126,6 +126,7 @@ std::string eBand2string(const EGnssBand e);
 std::string eFixQuality2string(const EFixQuality e);
 std::string eFixStatus2string(const EFixStatus e);
 std::string eFixType2string(const EFixType e);
+std::string correctionAge2string(const ECorrectionAge e);
 std::string jammingState2string(const EJammingState e);
 std::string antennaStatus2string(const EAntennaStatus e);
 std::string antennaPower2string(const EAntennaPower e);
