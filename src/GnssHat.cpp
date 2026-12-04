@@ -26,6 +26,7 @@
 #include "ublox/TxReady.hpp"
 #include "ublox/UartDriver.hpp"
 #include "ublox/Ublox.hpp"
+#include "ublox/UbloxModule.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 
 
@@ -389,7 +390,8 @@ bool validateConfig(const GnssConfig& config)
     constexpr auto module = ubloxModule<StartupStrategy>();
     if (!checkConstellations(module, config.constellations))
         return false;
-    if (!checkMeasurementRate(module, config))
+    if (!checkMeasurementRate(config.measurementRate_Hz, module,
+            config.constellations, config.rtk))
         return false;
     if (!checkTimepulsePinConfig(config.timepulsePinConfig))
         return false;

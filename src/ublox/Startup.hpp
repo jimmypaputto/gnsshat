@@ -8,9 +8,9 @@
 #include <span>
 #include <vector>
 
-#include "ublox/GnssConfig.hpp"
 #include "ublox/ICommDriver.hpp"
 #include "ublox/IUbloxConfigRegistry.hpp"
+#include "ublox/UbloxModule.hpp"
 #include "ublox/UbxParser.hpp"
 
 
@@ -39,15 +39,15 @@ protected:
     void rate2Registers(const uint16_t measurementRate_Hz);
     void timepulsePinConfig2Registers(const TimepulsePinConfig& tpc);
     void baseConfig2Registers(const BaseConfig& baseConfig);
+    void constellationRtkCorrections2Registers(
+        std::optional<GnssConfig::Constellations> constellations);
     // Populates expectedConfigValues_ for every CFG-NAVSPG-INFIL_* key
     // present in the filters struct. Returns the list of keys that were
     // populated so the caller can hand them to configure().
     std::vector<uint32_t> navigationFilters2Registers(
         const std::optional<GnssConfig::NavigationFilters>& filters);
-    // Populates expectedConfigValues_ with the enable of every constellation
-    // that the module has. Returns the keys for configure().
     std::vector<uint32_t> constellations2Registers(EUbloxModule module,
-        const std::optional<GnssConfig::Constellations>& constellations);
+        std::optional<GnssConfig::Constellations> constellations);
     bool saveCurrentConfigToFlash();
 
     bool configure(std::span<const uint32_t> keys);

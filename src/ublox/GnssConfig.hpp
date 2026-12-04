@@ -38,8 +38,6 @@ struct GnssConfig
 
     std::optional<TimingConfig> timing{};
 
-    // Satellite systems the receiver uses. QZSS and SBAS need GPS. The
-    // L1/L5 GNSS TIME HAT has no GLONASS.
     struct Constellations
     {
         bool gps{true};
@@ -49,7 +47,6 @@ struct GnssConfig
         bool qzss{true};
         bool sbas{true};
     };
-    // Not set: all the systems of the HAT.
     std::optional<Constellations> constellations{};
 
     struct NavigationFilters
@@ -79,24 +76,6 @@ struct GnssConfig
     bool saveToFlash{false};
 };
 
-enum class EUbloxModule : uint8_t
-{
-    M9N,
-    F9P,
-    F10T
-};
-
-bool checkMeasurementRate(const uint16_t measurementRate);
-// As above, and not more than the module data sheet gives for the
-// constellations in use.
-bool checkMeasurementRate(EUbloxModule module, const GnssConfig& config);
-// The constellations of the config, or all of the module if it names none.
-GnssConfig::Constellations constellationsInUse(EUbloxModule module,
-    const std::optional<GnssConfig::Constellations>& constellations);
-bool checkConstellations(EUbloxModule module,
-    const std::optional<GnssConfig::Constellations>& constellations);
-// Highest measurement rate of the module for the constellations of the config.
-uint16_t maxMeasurementRate_Hz(EUbloxModule module, const GnssConfig& config);
 bool checkTimepulsePinConfig(const TimepulsePinConfig& timepulsePinConfig);
 bool checkGeofencing(const std::optional<GnssConfig::Geofencing>& geofencing);
 bool checkTiming(const std::optional<TimingConfig>& timing);

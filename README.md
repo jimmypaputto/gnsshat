@@ -409,7 +409,7 @@ config['constellations'] = {'beidou': False, 'glonass': False}
 | GPS + GLONASS | 25 Hz | 20 Hz (15 Hz with `rtk`) | -- |
 | GPS | 25 Hz | 25 Hz | 10 Hz |
 
-QZSS and SBAS do not change the limit. A combination that is not in the table has the highest limit among the rows that contain it, e.g. Galileo + BeiDou has the one of GPS + Galileo + BeiDou.
+QZSS and SBAS do not change the limit. A combination that is not in the table has the limit of the first row, e.g. Galileo + BeiDou on the RTK HAT: 7 Hz.
 
 ## Navigation Data
 
