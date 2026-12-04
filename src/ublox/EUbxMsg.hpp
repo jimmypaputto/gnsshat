@@ -30,6 +30,7 @@ enum class EUbxMsg: std::uint8_t
     UBX_MON_VER      = 0x0C,
     UBX_MON_SYS      = 0x0D,
     UBX_NAV_EOE      = 0x0E,
+    UBX_NAV_HPPOSLLH = 0x0F,
     END_UBX
 };
 

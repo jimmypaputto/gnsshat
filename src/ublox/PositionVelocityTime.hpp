@@ -45,8 +45,8 @@ struct PositionVelocityTime
     UTC utc;
     Date date;
 
-    float altitude;
-    float altitudeMSL;
+    double altitude;
+    double altitudeMSL;
 
     double latitude;
     double longitude;

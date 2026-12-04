@@ -373,6 +373,19 @@ TEST(StartupConstellations, TheReceiverGetsTimeToRestartItsGnssSubsystem)
         std::chrono::milliseconds(500));
 }
 
+TEST(StartupMessages, OnlyTheF9PSendsHighPrecisionPosition)
+{
+    M9NStartupRun m9n { oneHertz() };
+    F9PStartupRun f9p { oneHertz() };
+
+    ASSERT_TRUE(m9n.result);
+    ASSERT_TRUE(f9p.result);
+    EXPECT_TRUE(storedValue(m9n.receiver,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI).empty());
+    EXPECT_EQ(storedValue(f9p.receiver,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI), std::vector<uint8_t>{ 1 });
+}
+
 TEST(Startup, SendsACommandInATransferOfItsOwnSize)
 {
     StartupHarness hat;

@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   On the RTK HAT `lastCorrectionAge` (`ECorrectionAge`; C
   `last_correction_age` with `has_last_correction_age`, Python
   `CorrectionAge` or `None`) gives the age range that UBX-NAV-PVT reports
+- On the RTK HAT the position had only the 1e-7° and 1 mm resolution of
+  UBX-NAV-PVT, coarser than an RTK fix. The library now enables
+  UBX-NAV-HPPOSLLH and takes latitude, longitude, altitudes and accuracies
+  from it, so `altitude` and `altitudeMSL` are `double` in C++ and C
 
 ### Changed
 - `start()` rejects a measurement rate above the limit that the u-blox data
@@ -39,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   now `satellitesUsedInFix` (`satellites_used_in_fix`)
 
 ### Fixed
+- `navigation()` called while an epoch was arriving could return the new
+  NAV-PVT and NAV-DOP together with the satellites of the previous epoch.
+  Messages now go to a working copy that is published whole on NAV-EOE, and
+  MON-RF and MON-SPAN appear with the next epoch
 - `date.valid` and `utc.valid` were true as soon as the receiver had a date or
   time, which after a cold start could still be wrong. They now also require
   a fully resolved time and, when the receiver reports confirmation, a

@@ -10,6 +10,7 @@
 #include "ublox/ubxmsg/UBX_MON_RF.hpp"
 #include "ublox/ubxmsg/UBX_MON_SYS.hpp"
 #include "ublox/ubxmsg/UBX_NAV_GEOFENCE.hpp"
+#include "ublox/ubxmsg/UBX_NAV_HPPOSLLH.hpp"
 #include "ublox/ubxmsg/UBX_CFG_CFG.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 #include "ublox/ubxmsg/UBX_CFG_VALSET.hpp"
@@ -866,6 +867,7 @@ std::vector<ReceivedMessage> receivedMessages()
         { "NAV-DOP",      UBX_NAV_DOP,      0x01, 0x04, std::vector<uint8_t>(18) },
         { "NAV-EOE",      UBX_NAV_EOE,      0x01, 0x61, std::vector<uint8_t>(4) },
         { "NAV-GEOFENCE", UBX_NAV_GEOFENCE, 0x01, 0x39, payloadWithCount(8 + 2, 6) },
+        { "NAV-HPPOSLLH", UBX_NAV_HPPOSLLH, 0x01, 0x14, std::vector<uint8_t>(36) },
         { "NAV-PVT",      UBX_NAV_PVT,      0x01, 0x07, std::vector<uint8_t>(92) },
         { "NAV-SAT",      UBX_NAV_SAT,      0x01, 0x35, payloadWithCount(8 + 12, 5) },
         { "TIM-TM2",      UBX_TIM_TM2,      0x0D, 0x03, std::vector<uint8_t>(28) },
@@ -915,6 +917,60 @@ TEST(UbxFactory, IgnoresInputOnlyMessages)
     EXPECT_EQ(factory.create(EUbxMsg::UBX_CFG_CFG,
         UBX_CFG_CFG::saveToFlash()), nullptr);
     EXPECT_EQ(factory.create(EUbxMsg::END_UBX, valset), nullptr);
+}
+
+class NavHpposllhTest : public ::testing::Test
+{
+protected:
+    std::vector<uint8_t> buildHpposllhFrame()
+    {
+        std::vector<uint8_t> frame(6 + 36, 0);
+        const uint32_t iTOW = 304245200;
+        std::memcpy(&frame[10], &iTOW, 4);
+        const int32_t lon = -1234567890;
+        std::memcpy(&frame[14], &lon, 4);
+        const int32_t lat = 523456789;
+        std::memcpy(&frame[18], &lat, 4);
+        const int32_t height = -12345;
+        std::memcpy(&frame[22], &height, 4);
+        const int32_t hMSL = 45678;
+        std::memcpy(&frame[26], &hMSL, 4);
+        frame[30] = static_cast<uint8_t>(-55);
+        frame[31] = 99;
+        frame[32] = static_cast<uint8_t>(-9);
+        frame[33] = 5;
+        const uint32_t hAcc = 123;
+        std::memcpy(&frame[34], &hAcc, 4);
+        const uint32_t vAcc = 4567;
+        std::memcpy(&frame[38], &vAcc, 4);
+        return completeFrame(frame, 0x01, 0x14);
+    }
+};
+
+TEST_F(NavHpposllhTest, AddsHighPrecisionDigits)
+{
+    UBX_NAV_HPPOSLLH msg;
+    ASSERT_TRUE(msg.deserialize(buildHpposllhFrame()));
+    const auto position = msg.position();
+
+    EXPECT_EQ(position.iTOW, 304245200u);
+    EXPECT_FALSE(position.invalidLlh);
+    EXPECT_NEAR(position.longitude, -123.456789055, 1e-12);
+    EXPECT_NEAR(position.latitude, 52.345678999, 1e-12);
+    EXPECT_NEAR(position.altitude, -12.3459, 1e-9);
+    EXPECT_NEAR(position.altitudeMSL, 45.6785, 1e-9);
+    EXPECT_FLOAT_EQ(position.horizontalAccuracy, 0.0123f);
+    EXPECT_FLOAT_EQ(position.verticalAccuracy, 0.4567f);
+}
+
+TEST_F(NavHpposllhTest, ReadsInvalidLlhFlag)
+{
+    auto frame = buildHpposllhFrame();
+    frame[9] = 0x01;
+    UBX_NAV_HPPOSLLH msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x14)));
+
+    EXPECT_TRUE(msg.position().invalidLlh);
 }
 
 TEST(NavPvtReject, KeepsPreviousStateOnShortFrame)

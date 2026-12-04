@@ -49,8 +49,8 @@ typedef struct
     uint32_t iTOW;
     double latitude;
     double longitude;
-    float altitude;
-    float altitude_msl;
+    double altitude;
+    double altitude_msl;
     float velocity_north;
     float velocity_east;
     float velocity_down;
@@ -1559,14 +1559,14 @@ static PyMemberDef PositionVelocityTime_members[] = {
     },
     {
         "altitude",
-        T_FLOAT,
+        T_DOUBLE,
         offsetof(PositionVelocityTime, altitude),
         0,
         "Altitude above ellipsoid in meters"
     },
     {
         "altitude_msl",
-        T_FLOAT,
+        T_DOUBLE,
         offsetof(PositionVelocityTime, altitude_msl),
         0,
         "Altitude above MSL in meters"

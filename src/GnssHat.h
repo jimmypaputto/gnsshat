@@ -227,8 +227,8 @@ typedef struct
     jp_gnss_utc_time_t utc;
     jp_gnss_date_t date;
 
-    float altitude;
-    float altitude_msl;
+    double altitude;
+    double altitude_msl;
 
     double latitude;
     double longitude;

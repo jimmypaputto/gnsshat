@@ -1319,6 +1319,7 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
     ecv[UbxCfgKeys::CFG_SPIOUTPROT_RTCM3X] = {0x00};
 
     ecv[UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_SPI] = {0x01};
+    ecv[UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI] = {0x01};
 
     if (config.rtk == std::nullopt)
     {
@@ -1374,15 +1375,17 @@ bool F9PStartup::execute()
         return false;
     }
 
-    constexpr std::array<uint32_t, 1> monSysSpiKeys = {
-        UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_SPI
+    constexpr std::array<uint32_t, 2> f9pMsgoutSpiKeys = {
+        UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_SPI,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI
     };
-    result = configure(monSysSpiKeys);
+    result = configure(f9pMsgoutSpiKeys);
     if (!result)
     {
         fprintf(
             stderr,
-            "[Startup] UBX-MON-SYS SPI message output configuration failed\r\n"
+            "[Startup] UBX-MON-SYS and UBX-NAV-HPPOSLLH SPI message output "
+            "configuration failed\r\n"
         );
         return false;
     }
