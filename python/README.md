@@ -154,7 +154,7 @@ The highest measurement rate depends on the HAT and the constellations, see
 
 | Method | Description |
 |--------|-------------|
-| `start(config)` | Configure and start the GNSS module. Returns `True` on success, `False` if the config is rejected or startup fails. Raises `TypeError` / `ValueError` for a malformed config dict. |
+| `start(config)` | Configure and start the GNSS module. Returns `True` on success, `False` if the config is rejected, startup fails or the HAT is already started (create a new instance to change the configuration). Raises `TypeError` / `ValueError` for a malformed config dict. |
 | `get_navigation()` | Get current navigation data (non-blocking). |
 | `wait_and_get_fresh_navigation()` | Block until new navigation data arrives. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `None` once the waits are stopped by `shutdown()` or `close()`. |
 | `name()` | Get detected HAT name (e.g. `'L1/L5 GNSS TIME HAT'`). |

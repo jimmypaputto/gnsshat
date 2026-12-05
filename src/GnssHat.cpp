@@ -280,10 +280,12 @@ public:
 
     bool start(const GnssConfig& config) override
     {
-        rtk_ = std::unique_ptr<IRtk>(RtkFactory::create(rtcm3Store_, config));
         const bool started = GnssHat::start<F9PStartup, F9PRun>(config);
-        if (!started)
-            rtk_.reset();
+        if (started)
+        {
+            rtk_ = std::unique_ptr<IRtk>(
+                RtkFactory::create(rtcm3Store_, config));
+        }
         return started;
     }
 
@@ -481,6 +483,12 @@ bool validateConfig(const GnssConfig& config)
 template<class StartupStrategy, class RunStrategy>
 bool GnssHat::start(const GnssConfig& config)
 {
+    if (ubloxThread_.joinable())
+    {
+        fprintf(stderr, "[GNSS] HAT already started; create a new instance "
+            "to change the config\r\n");
+        return false;
+    }
     if (stopSource_.stop_requested())
     {
         fprintf(stderr, "[GNSS] HAT is shut down; create a new instance\r\n");

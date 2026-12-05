@@ -1063,14 +1063,7 @@ bool StartupBase::configure(std::span<const uint32_t> keys)
 
             const auto got = configRegistry_.getStoredConfigValue(key);
             if (got != expected)
-            {
-                fprintf(
-                    stderr,
-                    "[Startup] Key 0x%08X value mismatch: got 0x%s, expected 0x%s\r\n",
-                    key, toHex(got).c_str(), toHex(expected).c_str()
-                );
                 mismatches.push_back({.key = key, .value = expected});
-            }
         }
 
         if (mismatches.empty())

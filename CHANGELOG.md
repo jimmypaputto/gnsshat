@@ -53,6 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   to open or set up left the library running without it. The UART is now
   opened only with an RTK configuration, and an error there ends the process
   as one on SPI does
+- The virtual serial port for gpsd was open to every local user, who could
+  feed false NMEA to gpsd and chrony. It now belongs to root and the `dialout`
+  group with mode 0660, or 0600 where there is no `dialout` group
+- `start()` logged every configuration key that differed from the receiver as
+  a value mismatch, which looked like an error on a module's first
+  configuration. These lines are gone; a failed verification is still logged
 
 ### Removed
 - `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
@@ -88,6 +94,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - An RTK rover lost the part of an RTCM frame that did not fit into the UART
   transmit buffer, and the receiver rejected the cut frame. Writes to the UART
   now wait for room in the buffer until the whole frame is sent
+- A second `start()` replaced the objects that the running reader thread was
+  using, and on the RTK HAT also the `IBase`/`IRover` that the user held. It
+  now returns `false` with a message; create a new instance to change the
+  configuration
+- A false UBX or RTCM 3 header with a bad checksum made the parser skip the
+  length it declared, so the real frames inside it were lost. The search now
+  resumes one byte after such a header, and an RTCM 3 header with its reserved
+  bits set is not taken for a frame
 
 ## [2.1.0] - 2026-12-03
 

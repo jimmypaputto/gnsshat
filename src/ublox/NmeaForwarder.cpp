@@ -15,6 +15,8 @@
 #include <sstream>
 #include <cstring>
 
+#include <grp.h>
+
 
 namespace JimmyPaputto
 {
@@ -186,8 +188,13 @@ bool NmeaForwarder::createVirtualTty()
     }
 
     ptyPath_ = slaveName;
-    chmod(slaveName, 0666);
-    chmod(devicePath_.c_str(), 0666);
+    const struct group* dialoutGroup = getgrnam("dialout");
+    const bool ownedByDialout = dialoutGroup != nullptr
+        && chown(slaveName, 0, dialoutGroup->gr_gid) == 0;
+    if (ownedByDialout)
+        chmod(slaveName, 0660);
+    else
+        chmod(slaveName, 0600);
 
     return true;
 }

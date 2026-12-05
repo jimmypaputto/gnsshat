@@ -37,9 +37,6 @@ std::span<const uint8_t> UbxParser::parse(std::span<const uint8_t> buffer)
     const auto unfinishedFrame = extractFrames(buffer);
     for (auto frameIt = frames_.begin(); frameIt != endFrameIt_; frameIt++)
     {
-        if (frameIt->empty())
-            continue;
-
         const auto frame = *frameIt;
         const auto eUbxMsg = UbxClassMsgId::translate(
             { frame[2], frame[3] }
@@ -99,7 +96,13 @@ std::span<const uint8_t> UbxParser::extractFrames(
             return { frameBegin, buffer.end() };
 
         const std::span<const uint8_t> frame(frameBegin, frameSize);
-        *endFrameIt_++ = checkFrame(frame) ? frame : std::span<const uint8_t>{};
+        if (!checkFrame(frame))
+        {
+            searchFrom = frameBegin + 1;
+            continue;
+        }
+
+        *endFrameIt_++ = frame;
         searchFrom = frameBegin + frameSize;
     }
     return {};

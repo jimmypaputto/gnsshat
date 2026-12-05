@@ -302,7 +302,7 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 | Method | Description |
 |--------|-------------|
 | `IGnssHat::create()` | Factory -- detects HAT and returns the right implementation; terminates the process on an unknown HAT (check `Hat::detectProduct()` first) |
-| `start(config)` | Configure the u-blox module and start data acquisition |
+| `start(config)` | Configure the u-blox module and start data acquisition. Once per instance: a second call returns `false`, so create a new instance to change the configuration |
 | `name()` | HAT name (e.g. `"L1 GNSS HAT"`) |
 | `waitAndGetFreshNavigation(stop = {})` | Block until new data arrives; `std::nullopt` once the wait is stopped (see below) |
 | `navigation()` | Return last known `Navigation` immediately |
@@ -538,7 +538,7 @@ The u-blox module outputs a configurable pulse signal on GPIO 5. Use `enableTime
 
 ### GPSD Integration
 
-The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
+The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. Like a serial port, the TTY belongs to root and the `dialout` group with mode 0660 (0600 where there is no `dialout` group), so gpsd reads it as a member of `dialout`. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
 
 **USB shortcut (L1 HAT & RTK HAT):** The L1 GNSS HAT and L1/L5 RTK HAT have an exposed USB port connected directly to the u-blox module. Plug a USB cable from the HAT to the Raspberry Pi and the module appears as `/dev/ttyACM0` - gpsd can read it directly without the bridge daemon or the library. This is the simplest way to get gpsd running on these two HATs.
 

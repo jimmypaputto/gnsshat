@@ -181,6 +181,43 @@ TEST(Rtcm3Parser, ParsesMultipleFrames)
 }
 
 
+TEST(Rtcm3Parser, FindsFramesInsideAHeaderWithBadCrc)
+{
+    const auto frames =
+        concat({ buildValidRtcm3Frame(1005), buildValidRtcm3Frame(1077) });
+    const std::vector<uint8_t> fakeHeader { 0xD3,
+        static_cast<uint8_t>(frames.size() >> 8),
+        static_cast<uint8_t>(frames.size()) };
+    auto buffer = concat({ fakeHeader, frames, std::vector<uint8_t>(3, 0) });
+
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
+    Rtcm3Parser parser(store);
+
+    std::vector<uint8_t> unfinished;
+    parser.parse(buffer, unfinished);
+
+    EXPECT_TRUE(unfinished.empty());
+    EXPECT_FALSE(store.getFrame(1005).empty());
+    EXPECT_FALSE(store.getFrame(1077).empty());
+}
+
+TEST(Rtcm3Parser, SkipsHeaderWithReservedBitsSet)
+{
+    const std::vector<uint8_t> fakeHeader { 0xD3, 0xFF, 0xFF };
+    auto buffer = concat({ fakeHeader, buildValidRtcm3Frame(1005) });
+
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
+    Rtcm3Parser parser(store);
+
+    std::vector<uint8_t> unfinished;
+    parser.parse(buffer, unfinished);
+
+    EXPECT_TRUE(unfinished.empty());
+    EXPECT_FALSE(store.getFrame(1005).empty());
+}
+
 TEST(Rtcm3Store, UpdateAndGetFrame)
 {
     Notifier correctionsNotifier;

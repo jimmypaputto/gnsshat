@@ -497,6 +497,22 @@ TEST(RunResync, ParserSkipsHeaderWithImpossibleLength)
     EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 7);
 }
 
+TEST(RunResync, ParserFindsFramesInsideAHeaderWithBadChecksum)
+{
+    M9NHarness hat;
+    const auto epoch = navEpoch(7);
+    const auto bytes = concat({
+        navPvtHeader(static_cast<uint16_t>(epoch.size())),
+        epoch,
+        std::vector<uint8_t>(2, 0)
+    });
+
+    const auto unfinished = hat.parser.parse(bytes);
+
+    EXPECT_TRUE(unfinished.empty());
+    EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 7);
+}
+
 TEST(RunResync, ParserKeepsLongestFrameAsUnfinished)
 {
     M9NHarness hat;
