@@ -34,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Base corrections were the newest frame of each message type, so a read
   could mix two epochs and a polling loop could repeat or skip one. Frames now
   form whole epochs by the MSM multiple message bit, and
-  `waitAndGetFreshCorrections()` (C and Python alike) waits for the next one
+  `rtk()->base()->waitAndGetFreshCorrections()` (C and Python
+  `rtk_wait_and_get_fresh_corrections`) waits for the next one
 
 ### Changed
 - `start()` rejects a measurement rate above the limit that the u-blox data

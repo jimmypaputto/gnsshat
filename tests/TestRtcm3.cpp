@@ -1,13 +1,17 @@
 #include <gtest/gtest.h>
 #include <chrono>
 #include <initializer_list>
+#include <memory>
+#include <optional>
 #include <stop_token>
 #include <vector>
 #include <cstring>
 
+#include "common/BlockingCalls.hpp"
 #include "common/Notifier.hpp"
 #include "ublox/Rtcm3Parser.hpp"
 #include "ublox/Rtcm3Store.hpp"
+#include "ublox/RtkFactory.hpp"
 
 
 using namespace JimmyPaputto;
@@ -73,6 +77,16 @@ bool notified(Notifier& notifier)
     std::stop_source stop;
     return notifier.waitFor(stop.get_token(), std::chrono::milliseconds(0))
         == Notifier::EWaitFor::Notified;
+}
+
+GnssConfig rtkConfig(ERtkMode mode)
+{
+    GnssConfig config{};
+    config.rtk = RtkConfig {
+        .mode = mode,
+        .base = BaseConfig { .mode = BaseConfig::SurveyIn { 60, 2.0 } }
+    };
+    return config;
 }
 
 }  // namespace
@@ -328,4 +342,63 @@ TEST(Rtcm3Bundle, StationMessagesJoinTheOpenBundle)
         buildValidRtcm3Frame(1005), msmFrame(1077, false, 2)
     };
     EXPECT_EQ(store.corrections(), secondEpoch);
+}
+
+TEST(RtkBase, WaitReturnsTheNextEpoch)
+{
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
+    std::stop_source hatStop;
+    BlockingCalls blockingCalls;
+    std::unique_ptr<IRtk> rtk(RtkFactory::create(store,
+        rtkConfig(ERtkMode::Base), hatStop.get_token(), blockingCalls));
+    ASSERT_NE(rtk->base(), nullptr);
+
+    store.updateFrame(1077, msmFrame(1077, false, 1));
+
+    const std::vector<std::vector<uint8_t>> epoch { msmFrame(1077, false, 1) };
+    EXPECT_EQ(rtk->base()->waitAndGetFreshCorrections(), epoch);
+}
+
+TEST(RtkBase, WaitReturnsNulloptOnceTheHatStops)
+{
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
+    std::stop_source hatStop;
+    BlockingCalls blockingCalls;
+    std::unique_ptr<IRtk> rtk(RtkFactory::create(store,
+        rtkConfig(ERtkMode::Base), hatStop.get_token(), blockingCalls));
+    store.updateFrame(1077, msmFrame(1077, false, 1));
+
+    hatStop.request_stop();
+
+    EXPECT_EQ(rtk->base()->waitAndGetFreshCorrections(), std::nullopt);
+}
+
+TEST(RtkBase, WaitReturnsNulloptOnItsOwnStop)
+{
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
+    std::stop_source hatStop;
+    BlockingCalls blockingCalls;
+    std::unique_ptr<IRtk> rtk(RtkFactory::create(store,
+        rtkConfig(ERtkMode::Base), hatStop.get_token(), blockingCalls));
+    std::stop_source stop;
+
+    stop.request_stop();
+
+    EXPECT_EQ(rtk->base()->waitAndGetFreshCorrections(stop.get_token()),
+        std::nullopt);
+}
+
+TEST(RtkBase, RoverHasNoBase)
+{
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
+    std::stop_source hatStop;
+    BlockingCalls blockingCalls;
+    std::unique_ptr<IRtk> rtk(RtkFactory::create(store,
+        rtkConfig(ERtkMode::Rover), hatStop.get_token(), blockingCalls));
+
+    EXPECT_EQ(rtk->base(), nullptr);
 }

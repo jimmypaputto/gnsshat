@@ -97,7 +97,7 @@ def main():
         # ── Main loop: forward corrections ──────────────────────────────
         try:
             while (corrections :=
-                   hat.wait_and_get_fresh_corrections()) is not None:
+                   hat.rtk_wait_and_get_fresh_corrections()) is not None:
                 server.feed(corrections)
         finally:
             stats = server.get_stats()

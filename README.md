@@ -313,7 +313,6 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 | `timepulse(stop = {})` | Block until next timepulse; `false` when not enabled or stopped |
 | `timeMark()` | Return last `TimeMark` or `std::nullopt` (non-blocking) |
 | `waitAndGetFreshTimeMark(stop = {})` | Block until new TimeMark event arrives; `std::nullopt` without a time mark input or once stopped |
-| `waitAndGetFreshCorrections(stop = {})` | Block until the RTK base completes the next epoch of RTCM3 corrections; `std::nullopt` on a HAT without RTK or once stopped |
 | `startForwardForGpsd()` / `stopForwardForGpsd()` | NMEA forwarding to virtual serial port for gpsd |
 | `joinForwardForGpsd()` | Block until forwarding is stopped (`stopForwardForGpsd()`, `shutdown()`, destruction) |
 | `getGpsdDevicePath()` | Virtual serial port path (for gpsd config), empty while forwarding is off |
@@ -445,13 +444,14 @@ The RTK HAT (NEO-F9P) supports centimeter-level positioning. Access RTK function
 **Base station** - configure Survey-In (auto-determine position) or Fixed Position (known ECEF/LLA coordinates), then retrieve RTCM3 corrections:
 
 ```cpp
-while (const auto corrections = hat->waitAndGetFreshCorrections())  // each epoch
+IBase* base = hat->rtk()->base();
+while (const auto corrections = base->waitAndGetFreshCorrections())  // each epoch
     caster.feed(*corrections);
-auto corrections = hat->rtk()->base()->getCorrections();  // newest epoch, no wait
-auto frame = hat->rtk()->base()->getRtcm3Frame(1077);     // newest frame of one type
+auto corrections = base->getCorrections();  // newest epoch, no wait
+auto frame = base->getRtcm3Frame(1077);     // newest frame of one type
 ```
 
-`BaseConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept.
+`BaseConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept. `waitAndGetFreshCorrections(stop = {})` blocks until the next epoch and is stopped like the waits of `IGnssHat` (`std::nullopt`).
 
 **Rover** - inject corrections received from a base station:
 

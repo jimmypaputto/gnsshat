@@ -31,6 +31,7 @@ public:
 
     void updateFrame(const uint16_t id, std::span<const uint8_t> newFrame);
     std::vector<std::vector<uint8_t>> corrections() const;
+    bool waitForCorrections(std::stop_token hatStop, std::stop_token stop);
     void updateFramesAndNotify(
         const std::vector<std::vector<uint8_t>>& newFrames
     );
@@ -49,7 +50,7 @@ private:
     struct Bundle
     {
         std::array<uint16_t, maxFramesInBundle> ids;
-        std::vector<std::vector<uint8_t>> frames;
+        std::array<std::vector<uint8_t>, maxFramesInBundle> frames;
         std::size_t size;
     };
 

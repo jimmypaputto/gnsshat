@@ -115,7 +115,7 @@ int main(int argc, char* argv[])
         std::printf("Waiting for TimeOnlyFix...\n");
     }
 
-    while (const auto corrections = hat->waitAndGetFreshCorrections())
+    while (const auto corrections = hat->rtk()->base()->waitAndGetFreshCorrections())
         server.feed(*corrections);
 
     signalsInterrupt.join();

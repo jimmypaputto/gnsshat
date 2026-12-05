@@ -39,7 +39,6 @@ Rtcm3Store::Rtcm3Store(Notifier& correctionsNotifier)
 Rtcm3Store::Bundle Rtcm3Store::reservedBundle()
 {
     Bundle bundle{};
-    bundle.frames.resize(maxFramesInBundle);
     for (auto& frame : bundle.frames)
         frame.reserve(maxFrameSize);
     return bundle;
@@ -103,6 +102,12 @@ std::vector<std::vector<uint8_t>> Rtcm3Store::corrections() const
         xSemaphore_.releaseResource();
     }
     return result;
+}
+
+bool Rtcm3Store::waitForCorrections(std::stop_token hatStop,
+    std::stop_token stop)
+{
+    return correctionsNotifier_.wait(hatStop, stop);
 }
 
 void Rtcm3Store::updateFramesAndNotify(

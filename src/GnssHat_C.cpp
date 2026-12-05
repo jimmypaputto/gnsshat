@@ -1116,13 +1116,14 @@ jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_corrections(jp_gnss_hat_t* hat)
     return toCCorrections(base->getCorrections());
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_hat_wait_and_get_fresh_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat)
 {
-    if (!hat || !hat->instance)
+    IBase* base = rtkBase(hat);
+    if (!base)
         return nullptr;
 
-    const auto fresh = hat->instance->waitAndGetFreshCorrections();
+    const auto fresh = base->waitAndGetFreshCorrections();
     if (!fresh)
         return nullptr;
 

@@ -6,6 +6,8 @@
 #define JP_RTK_HPP_
 
 #include <cstdint>
+#include <optional>
+#include <stop_token>
 #include <vector>
 
 
@@ -16,6 +18,8 @@ class IBase
 {
 public:
     virtual std::vector<std::vector<uint8_t>> getCorrections() = 0;
+    virtual std::optional<std::vector<std::vector<uint8_t>>>
+        waitAndGetFreshCorrections(std::stop_token stop = {}) = 0;
     virtual std::vector<uint8_t> getRtcm3Frame(const uint16_t id) = 0;
 
     virtual ~IBase() = default;

@@ -75,9 +75,6 @@ public:
     virtual std::optional<TimeMark> waitAndGetFreshTimeMark(
         std::stop_token stop = {}) = 0;
 
-    virtual std::optional<std::vector<std::vector<uint8_t>>>
-        waitAndGetFreshCorrections(std::stop_token stop = {}) = 0;
-
     virtual SystemHealth systemHealth() const = 0;
     virtual std::string swVersion() const = 0;
     virtual std::string hwVersion() const = 0;

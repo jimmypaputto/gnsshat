@@ -170,7 +170,7 @@ The highest measurement rate depends on the HAT and the constellations, see
 | `join_forward_for_gpsd()` | Block until forwarding is stopped by `stop_forward_for_gpsd()`, `shutdown()`, or `close()`. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. |
 | `get_gpsd_device_path()` | Get the virtual TTY path (e.g. `/dev/pts/3`). Returns `None` if not active. |
 | `rtk_get_corrections()` | Get the newest complete epoch of RTCM3 corrections from the RTK base: the MSM frames of the set chosen by `rtk['base']['corrections']` plus 1005 and 1230. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `wait_and_get_fresh_corrections()` | Block until the RTK base completes the next epoch of corrections. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `list[bytes]`, or `None` when the HAT has no RTK or the waits are stopped. Raises `RuntimeError` if the HAT is not an RTK base. |
+| `rtk_wait_and_get_fresh_corrections()` | Block until the RTK base completes the next epoch of corrections. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `list[bytes]`, or `None` when the HAT has no RTK or the waits are stopped. Raises `RuntimeError` if the HAT is not an RTK base. |
 | `rtk_get_rtcm3_frame(msg_id)` | Get the newest RTCM3 frame of one message ID. Returns `bytes`. |
 | `rtk_apply_corrections(frames)` | Send RTCM3 correction frames to RTK rover. Takes `list[bytes]`. |
 | `get_time_mark()` | Get current time mark data (non-blocking). Returns `TimeMark` or `None`. |

@@ -676,9 +676,9 @@ bool jp_gnss_gnss_config_add_geofence(jp_gnss_gnss_config_t* config,
  * yet. Free with jp_gnss_rtk_corrections_free(). */
 jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_corrections(jp_gnss_hat_t* hat);
 /* Blocks until the base completes the next epoch of corrections; NULL when
- * the HAT is not the RTK HAT or the waits are stopped. Free with
+ * the HAT is not an RTK base or the waits are stopped. Free with
  * jp_gnss_rtk_corrections_free(). */
-jp_gnss_rtk_corrections_t* jp_gnss_hat_wait_and_get_fresh_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat);
 jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
     uint16_t id);

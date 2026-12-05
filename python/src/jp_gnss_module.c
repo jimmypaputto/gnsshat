@@ -3692,7 +3692,7 @@ static PyObject* GnssHat_rtk_get_corrections(GnssHat* self, PyObject* args)
     return corrections_to_list(corrections);
 }
 
-static PyObject* GnssHat_wait_and_get_fresh_corrections(GnssHat* self,
+static PyObject* GnssHat_rtk_wait_and_get_fresh_corrections(GnssHat* self,
     PyObject* args)
 {
     CHECK_HAT(self);
@@ -3992,8 +3992,8 @@ static PyMethodDef GnssHat_methods[] = {
         "base has data. Raises RuntimeError if the HAT is not an RTK base."
     },
     {
-        "wait_and_get_fresh_corrections",
-        (PyCFunction)GnssHat_wait_and_get_fresh_corrections,
+        "rtk_wait_and_get_fresh_corrections",
+        (PyCFunction)GnssHat_rtk_wait_and_get_fresh_corrections,
         METH_NOARGS,
         "Block until the RTK base completes the next epoch of corrections. "
         "Releases the GIL; signal handlers run meanwhile, so Ctrl+C raises "

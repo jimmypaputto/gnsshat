@@ -192,7 +192,7 @@ auto main(int argc, char* argv[]) -> int
         );
     }
 
-    while (const auto corrections = ubxHat->waitAndGetFreshCorrections())
+    while (const auto corrections = ubxHat->rtk()->base()->waitAndGetFreshCorrections())
     {
         const auto pvt = ubxHat->navigation().pvt;
         const auto time = Utils::utcTimeFromGnss_ISO8601(pvt);

@@ -52,11 +52,6 @@ public:
     {
         return std::nullopt;
     }
-    std::optional<std::vector<std::vector<uint8_t>>>
-        waitAndGetFreshCorrections(std::stop_token) override
-    {
-        return std::nullopt;
-    }
     SystemHealth systemHealth() const override { return {}; }
     std::string swVersion() const override { return {}; }
     std::string hwVersion() const override { return {}; }
@@ -77,7 +72,7 @@ private:
 TEST(CApi, CorrectionsWithoutHatAreNull)
 {
     EXPECT_EQ(jp_gnss_rtk_get_corrections(nullptr), nullptr);
-    EXPECT_EQ(jp_gnss_hat_wait_and_get_fresh_corrections(nullptr), nullptr);
+    EXPECT_EQ(jp_gnss_rtk_wait_and_get_fresh_corrections(nullptr), nullptr);
     jp_gnss_rtk_corrections_free(nullptr);
 }
 
