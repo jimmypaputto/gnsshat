@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `visibleSatellites` (C and Python `visible_satellites`) held the number of
   satellites used in the navigation solution, not of the visible ones. It is
   now `satellitesUsedInFix` (`satellites_used_in_fix`)
+- The RTK HAT opened `/dev/ttyAMA0` also without RTK, and a UART that failed
+  to open or set up left the library running without it. The UART is now
+  opened only with an RTK configuration, and an error there ends the process
+  as one on SPI does
 
 ### Removed
 - `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
@@ -81,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   under a crowded sky the last systems of NAV-SAT, GLONASS first, went missing.
   They now carry all 255 entries that C++ does (`UBLOX_MAX_SATELLITES`,
   `MAX_SATELLITES`), which changes the size of `jp_gnss_navigation_t`
+- An RTK rover lost the part of an RTCM frame that did not fit into the UART
+  transmit buffer, and the receiver rejected the cut frame. Writes to the UART
+  now wait for room in the buffer until the whole frame is sent
 
 ## [2.1.0] - 2026-12-03
 

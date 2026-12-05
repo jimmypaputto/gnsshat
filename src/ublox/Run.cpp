@@ -119,7 +119,6 @@ F9PRun::F9PRun(ICommDriver& commDriver, UbxParser& ubxParser,
     Notifier& txReadyNotifier, Notifier& navigationNotifier,
     Rtcm3Store& rtcm3Store, const GnssConfig& config)
 :   M9NRun(commDriver, ubxParser, txReadyNotifier, navigationNotifier),
-    uartDriver_(std::make_unique<UartDriver>()),
     rtcm3Parser_(rtcm3Store),
     rtcm3Store_(rtcm3Store),
     uartBuff_(uartBuffSize),
@@ -128,6 +127,7 @@ F9PRun::F9PRun(ICommDriver& commDriver, UbxParser& ubxParser,
     if (!config.rtk.has_value())
         return;
 
+    uartDriver_ = std::make_unique<UartDriver>();
     const auto& rtkConfig = config.rtk.value();
     if (rtkConfig.mode == ERtkMode::Base && rtkConfig.base.has_value())
     {

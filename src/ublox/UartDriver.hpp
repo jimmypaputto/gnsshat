@@ -5,6 +5,7 @@
 #ifndef JIMMY_PAPUTTO_UART_DRIVER_HPP_
 #define JIMMY_PAPUTTO_UART_DRIVER_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -19,7 +20,7 @@ namespace JimmyPaputto
 class UartDriver: public ICommDriver
 {
 public:
-    explicit UartDriver();
+    explicit UartDriver(const char* uartDevice = UBX_UART_DEV);
     ~UartDriver();
 
     void transmitReceive(std::span<const uint8_t> txBuff,
@@ -39,6 +40,7 @@ private:
     void deinit() const;
     void initEpoll();
     void deinitEpoll();
+    void waitUntilWritable(const size_t pendingBytes) const;
 
     uint32_t baudrate_;
 

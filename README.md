@@ -115,10 +115,10 @@ The build tree provides the installed `jimmypaputto/` include layout, so `#inclu
 ### Build/First run troubleshooting
 
 ```sh
-[UART] Failed to open UART device: No such file or directory
-[UART] Cannot init epoll - UART not initialized
+[UART] Failed to open UART device /dev/ttyAMA0
+open: No such file or directory
 ```
-It likely means that UART on the rpi is disabled/busy or configured differently. You might want to enable it for development use via raspi-config if you're using hat that requires it.
+It likely means that UART on the rpi is disabled/busy or configured differently, and the process ends there. You might want to enable it for development use via raspi-config if you're using hat that requires it: the TIME HAT always, the RTK HAT only with an RTK configuration.
 
 ```sh
 src/common/GpioInterruptLine.cpp:162:9: error: ‘gpiod_edge_event_buffer_free’ was not declared in this scope; did you mean ‘gpiod_edge_event_buffer’?
@@ -585,7 +585,7 @@ The library is multi-threaded. All navigation data access is mutex-protected, so
 |-----|---------|-----------|
 | L1 (SPI) | Up to 5 | TxReady interrupt (GPIO 17) wakes SPI reader, parser updates navigation, notifies your thread |
 | L1/L5 TIME (UART) | Up to 4 | epoll on UART, parser updates navigation, notifies your thread |
-| L1/L5 RTK (SPI+UART) | Up to 6 | Same as L1 for navigation + dedicated UART thread for RTCM3 corrections |
+| L1/L5 RTK (SPI+UART) | Up to 6 | Same as L1 for navigation + dedicated UART thread for RTCM3 corrections (UART opened only with an RTK configuration) |
 
 Optional threads: timepulse interrupt (GPIO 5), NMEA forwarder for gpsd.
 

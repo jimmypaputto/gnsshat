@@ -5,9 +5,11 @@
 #include "ublox/UartDriver.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include <fcntl.h>
+#include <poll.h>
 #include <termios.h>
 #include <unistd.h>
 #include <sys/epoll.h>
@@ -17,10 +19,10 @@
 namespace JimmyPaputto
 {
 
-UartDriver::UartDriver()
+UartDriver::UartDriver(const char* uartDevice)
 :   baudrate_(expectedBaudrate),
     uartFd_(-1),
-    uartDevice_(UBX_UART_DEV),
+    uartDevice_(uartDevice),
     epollFd_(-1)
 {
     init(baudrate_);
@@ -45,36 +47,19 @@ void UartDriver::reinit(const uint32_t baudrate)
 void UartDriver::transmitReceive(std::span<const uint8_t> txBuff,
     std::vector<uint8_t>& rxBuff)
 {
-    if (uartFd_ < 0)
-    {
-        printf("[UART] Error: UART not initialized\r\n");
-        return;
-    }
-
     if (txBuff.empty())
     {
         return;
     }
 
     tcflush(uartFd_, TCIFLUSH);
-
-    const ssize_t written = write(uartFd_, txBuff.data(), txBuff.size());
-    if (written != static_cast<ssize_t>(txBuff.size()))
-    {
-        printf(
-            "[UART] Error: Failed to write all data, expected: %zu, "
-            "written: %ld\n",
-            txBuff.size(),
-            written
-        );
-    }
-
+    transmit(txBuff);
     getRxBuff(rxBuff.data(), rxBuff.size());
 }
 
 void UartDriver::getRxBuff(uint8_t* rxBuff, const uint32_t size)
 {
-    if (uartFd_ < 0 || !rxBuff)
+    if (!rxBuff)
         return;
 
     const ssize_t readed = read(uartFd_, rxBuff, size);
@@ -106,8 +91,10 @@ void UartDriver::init(const uint32_t baudrate)
     uartFd_ = open(uartDevice_, O_RDWR | O_NOCTTY | O_NONBLOCK);
     if (uartFd_ < 0)
     {
-        perror("[UART] Failed to open UART device");
-        return;
+        fprintf(stderr, "[UART] Failed to open UART device %s\r\n",
+            uartDevice_);
+        perror("open");
+        exit(EXIT_FAILURE);
     }
 
     struct termios tty;
@@ -115,10 +102,9 @@ void UartDriver::init(const uint32_t baudrate)
 
     if (tcgetattr(uartFd_, &tty) != 0)
     {
-        perror("[UART] Failed to get terminal attributes");
-        close(uartFd_);
-        uartFd_ = -1;
-        return;
+        fprintf(stderr, "[UART] Failed to get terminal attributes\r\n");
+        perror("tcgetattr");
+        exit(EXIT_FAILURE);
     }
 
     speed_t speed;
@@ -130,10 +116,8 @@ void UartDriver::init(const uint32_t baudrate)
         case 57600U:  speed = B57600;  break;
         case 115200U: speed = B115200; break;
         default:
-            printf("[UART] Error: Unsupported baud rate: %u\n", baudrate);
-            close(uartFd_);
-            uartFd_ = -1;
-            return;
+            fprintf(stderr, "[UART] Unsupported baud rate: %u\r\n", baudrate);
+            exit(EXIT_FAILURE);
     }
 
     cfsetispeed(&tty, speed);
@@ -165,10 +149,9 @@ void UartDriver::init(const uint32_t baudrate)
     // Apply terminal attributes
     if (tcsetattr(uartFd_, TCSANOW, &tty) != 0)
     {
-        perror("[UART] Error: Failed to set terminal attributes");
-        close(uartFd_);
-        uartFd_ = -1;
-        return;
+        fprintf(stderr, "[UART] Failed to set terminal attributes\r\n");
+        perror("tcsetattr");
+        exit(EXIT_FAILURE);
     }
 
     // Flush any existing data
@@ -187,42 +170,61 @@ void UartDriver::deinit() const
 
 void UartDriver::transmit(std::span<const uint8_t> txBuff)
 {
-    if (uartFd_ < 0)
+    while (!txBuff.empty())
     {
-        printf("[UART] Error: UART not initialized\r\n");
+        const ssize_t written = write(uartFd_, txBuff.data(), txBuff.size());
+        if (written > 0)
+        {
+            txBuff = txBuff.subspan(static_cast<size_t>(written));
+            continue;
+        }
+
+        if (written < 0 && errno == EINTR)
+            continue;
+
+        if (written < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
+        {
+            fprintf(stderr, "[UART] Failed to write to %s\r\n", uartDevice_);
+            perror("write");
+            exit(EXIT_FAILURE);
+        }
+
+        waitUntilWritable(txBuff.size());
+    }
+}
+
+void UartDriver::waitUntilWritable(const size_t pendingBytes) const
+{
+    constexpr size_t bitsPerByte = 10;
+    constexpr int marginMs = 100;
+    const int timeoutMs = static_cast<int>(
+        pendingBytes * bitsPerByte * 1000 / baudrate_) + marginMs;
+
+    struct pollfd pollFd { .fd = uartFd_, .events = POLLOUT, .revents = 0 };
+    const int ready = poll(&pollFd, 1, timeoutMs);
+    if (ready > 0 || (ready < 0 && errno == EINTR))
         return;
+
+    if (ready == 0)
+    {
+        fprintf(stderr, "[UART] %s not writable for %d ms\r\n",
+            uartDevice_, timeoutMs);
+        exit(EXIT_FAILURE);
     }
 
-    if (txBuff.empty())
-    {
-        return;
-    }
-
-    const ssize_t written = write(uartFd_, txBuff.data(), txBuff.size());
-    if (written != static_cast<ssize_t>(txBuff.size()))
-    {
-        printf(
-            "[UART] Error: Failed to write all data, expected: %zu, "
-            "written: %ld\n",
-            txBuff.size(),
-            written
-        );
-    }
+    fprintf(stderr, "[UART] Failed to wait for %s\r\n", uartDevice_);
+    perror("poll");
+    exit(EXIT_FAILURE);
 }
 
 void UartDriver::initEpoll()
 {
-    if (uartFd_ < 0)
-    {
-        printf("[UART] Cannot init epoll - UART not initialized\n");
-        return;
-    }
-
     epollFd_ = epoll_create1(EPOLL_CLOEXEC);
     if (epollFd_ < 0)
     {
-        perror("[UART] Failed to create epoll instance");
-        return;
+        fprintf(stderr, "[UART] Failed to create epoll instance\r\n");
+        perror("epoll_create1");
+        exit(EXIT_FAILURE);
     }
 
     struct epoll_event event;
@@ -231,10 +233,9 @@ void UartDriver::initEpoll()
     
     if (epoll_ctl(epollFd_, EPOLL_CTL_ADD, uartFd_, &event) < 0)
     {
-        perror("[UART] Failed to add UART fd to epoll");
-        close(epollFd_);
-        epollFd_ = -1;
-        return;
+        fprintf(stderr, "[UART] Failed to add UART fd to epoll\r\n");
+        perror("epoll_ctl");
+        exit(EXIT_FAILURE);
     }
 }
 
@@ -249,12 +250,6 @@ void UartDriver::deinitEpoll()
 
 int UartDriver::epoll(uint8_t* rxBuff, const uint32_t size, int timeoutMs)
 {
-    if (epollFd_ < 0 || uartFd_ < 0)
-    {
-        printf("[UART] epoll or UART not initialized\n");
-        return -1;
-    }
-
     constexpr int maxEvents = 12;
     struct epoll_event events[maxEvents];
     const int numEvents = epoll_wait(epollFd_, events, maxEvents, timeoutMs);
