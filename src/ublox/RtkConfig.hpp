@@ -8,7 +8,6 @@
 #include <optional>
 
 #include "BaseConfig.hpp"
-#include "ERtkCorrections.hpp"
 #include "ERtkMode.hpp"
 
 
@@ -19,7 +18,6 @@ struct RtkConfig final
 {
     ERtkMode mode;
     std::optional<BaseConfig> base{};
-    ERtkCorrections corrections{ERtkCorrections::Full};
 };
 
 }  // JimmyPaputto

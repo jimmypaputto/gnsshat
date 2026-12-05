@@ -360,7 +360,7 @@ TEST(StartupConstellations, AllBaseMessagesAreSentByDefault)
 TEST(StartupRtkCorrections, FullSendsOnlyMsm7)
 {
     GnssConfig config = rtkBase({});
-    config.rtk->corrections = ERtkCorrections::Full;
+    config.rtk->base->corrections = ERtkCorrections::Full;
     F9PStartupRun run { config };
 
     ASSERT_TRUE(run.result);
@@ -384,7 +384,7 @@ TEST(StartupRtkCorrections, FullSendsOnlyMsm7)
 TEST(StartupRtkCorrections, TinySendsOnlyMsm4)
 {
     GnssConfig config = rtkBase({});
-    config.rtk->corrections = ERtkCorrections::Tiny;
+    config.rtk->base->corrections = ERtkCorrections::Tiny;
     F9PStartupRun run { config };
 
     ASSERT_TRUE(run.result);

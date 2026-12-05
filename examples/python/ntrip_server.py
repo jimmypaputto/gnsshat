@@ -58,8 +58,8 @@ def main():
                     'minimum_observation_time_s': 120,
                     'required_position_accuracy_m': 50.0,
                 },
+                'corrections': gnsshat.RtkCorrections.FULL,
             },
-            'corrections': gnsshat.RtkCorrections.FULL,
         },
     }
 

@@ -69,7 +69,7 @@ jp_gnss_gnss_config_t create_survey_in_config()
     config.rtk.base.base_mode = JP_GNSS_BASE_MODE_SURVEY_IN;
     config.rtk.base.survey_in.minimum_observation_time_s = 120;
     config.rtk.base.survey_in.required_position_accuracy_m = 50.0;
-    config.rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    config.rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }
@@ -100,7 +100,7 @@ jp_gnss_gnss_config_t create_fixed_position_lla_config()
     config.rtk.base.fixed_position.lla.longitude_deg = 21.008055556;
     config.rtk.base.fixed_position.lla.height_m      = 110.0;
     config.rtk.base.fixed_position.position_accuracy_m = 0.5;
-    config.rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    config.rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }
@@ -131,7 +131,7 @@ jp_gnss_gnss_config_t create_fixed_position_ecef_config()
     config.rtk.base.fixed_position.ecef.y_m = 1409547.654;
     config.rtk.base.fixed_position.ecef.z_m = 5049982.321;
     config.rtk.base.fixed_position.position_accuracy_m = 0.5;
-    config.rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    config.rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }

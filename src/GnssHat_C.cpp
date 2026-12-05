@@ -351,6 +351,7 @@ std::optional<BaseConfig> convert_base_config(
         return std::nullopt;
     }
 
+    base.corrections = static_cast<ERtkCorrections>(c_base.corrections);
     return base;
 }
 
@@ -359,7 +360,6 @@ std::optional<RtkConfig> convert_rtk_config(
 {
     RtkConfig rtk;
     rtk.mode = static_cast<ERtkMode>(c_rtk.mode);
-    rtk.corrections = static_cast<ERtkCorrections>(c_rtk.corrections);
 
     if (c_rtk.has_base_config)
     {
@@ -1001,7 +1001,7 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config)
     config->has_geofencing = false;
     config->has_rtk = false;
     std::memset(&config->rtk, 0, sizeof(config->rtk));
-    config->rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    config->rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
     config->has_timing = false;
     std::memset(&config->timing, 0, sizeof(config->timing));
     config->has_navigation_filters = false;

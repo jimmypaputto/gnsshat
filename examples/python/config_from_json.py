@@ -156,13 +156,14 @@ def print_config_summary(config: Dict[str, Any]) -> None:
     rtk = config.get('rtk')
     if rtk:
         mode = _enum_name(gnsshat.RtkMode, rtk.get('mode'))
-        corrections = _enum_name(gnsshat.RtkCorrections,
-                                 rtk.get('corrections',
-                                         gnsshat.RtkCorrections.FULL))
-        print(f"  RTK: {mode}, corrections: {corrections}")
+        print(f"  RTK: {mode}")
         base = rtk.get('base')
         if base:
             _print_base_config(base, prefix='RTK Base')
+            corrections = _enum_name(gnsshat.RtkCorrections,
+                                     base.get('corrections',
+                                              gnsshat.RtkCorrections.FULL))
+            print(f"    Corrections: {corrections}")
     else:
         print("  RTK: Disabled")
 

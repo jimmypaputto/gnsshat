@@ -28,9 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   UBX-NAV-HPPOSLLH and takes latitude, longitude, altitudes and accuracies
   from it, so `altitude` and `altitudeMSL` are `double` in C++ and C
 - An RTK base sent the MSM4 and the MSM7 messages together, twice the data a
-  rover needs. `RtkConfig::corrections` picks one set, `ERtkCorrections::Full`
+  rover needs. `BaseConfig::corrections` picks one set, `ERtkCorrections::Full`
   (MSM7, default) or `Tiny` (MSM4), sent with 1005 and 1230; C, Python and
-  `gnsshat-rtk-base` take it as `corrections`
+  `gnsshat-rtk-base` take it as `corrections` of the base
 - Base corrections were the newest frame of each message type, so a read
   could mix two epochs and a polling loop could repeat or skip one. Frames now
   form whole epochs by the MSM multiple message bit, and

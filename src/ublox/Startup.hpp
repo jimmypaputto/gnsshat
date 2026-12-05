@@ -41,7 +41,7 @@ protected:
     void baseConfig2Registers(const BaseConfig& baseConfig);
     void constellationRtkCorrections2Registers(
         std::optional<GnssConfig::Constellations> constellations,
-        ERtkCorrections corrections);
+        ERtkCorrections eRtkCorrections);
     // Populates expectedConfigValues_ for every CFG-NAVSPG-INFIL_* key
     // present in the filters struct. Returns the list of keys that were
     // populated so the caller can hand them to configure().

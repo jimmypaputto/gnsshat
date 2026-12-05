@@ -365,7 +365,7 @@ Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat
 | `dynamicModel` | `EDynamicModel` | Receiver motion model (Portable, Stationary, Pedestrian, Automotive, Sea, Airborne1G/2G/4G, Wrist, Bike, Mower, Escooter) |
 | `timepulsePinConfig` | `TimepulsePinConfig` | Time pulse output on GPIO 5: enable/disable, frequency, pulse width (0.0--0.99), polarity, optional separate pulse config when no fix |
 | `geofencing` | `optional` | Up to 4 geofences (lat, lon, radius), confidence level (0--5 sigma), optional PIO pin polarity. **Not supported on TIME HAT** |
-| `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA). `corrections` picks the RTCM3 set a base sends: `ERtkCorrections::Full` (MSM7, default) or `Tiny` (MSM4). **Only for RTK HAT** |
+| `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA); its `corrections` picks the RTCM3 set the base sends: `ERtkCorrections::Full` (MSM7, default) or `Tiny` (MSM4). **Only for RTK HAT** |
 | `timing` | `optional` | Timing configuration for TIME HAT. Contains `enableTimeMark` (bool, enable UBX-TIM-TM2) and optional `timeBase` (Survey-In or Fixed Position for improved time accuracy). **Only for TIME HAT** |
 | `constellations` | `optional` | Satellite systems the receiver uses: `gps`, `galileo`, `beidou`, `glonass`, `qzss`, `sbas` (bools, all `true` by default). Not set: all the systems of the HAT. See [Constellations](#constellations) |
 
@@ -451,7 +451,7 @@ auto corrections = hat->rtk()->base()->getCorrections();  // newest epoch, no wa
 auto frame = hat->rtk()->base()->getRtcm3Frame(1077);     // newest frame of one type
 ```
 
-`RtkConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept.
+`BaseConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept.
 
 **Rover** - inject corrections received from a base station:
 

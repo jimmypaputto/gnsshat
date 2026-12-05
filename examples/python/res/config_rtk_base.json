@@ -18,8 +18,8 @@
             "survey_in": {
                 "minimum_observation_time_s": 120,
                 "required_position_accuracy_m": 50.0
-            }
-        },
-        "corrections": "FULL"
+            },
+            "corrections": "FULL"
+        }
     }
 }

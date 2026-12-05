@@ -1896,6 +1896,27 @@ static bool validate_base_config_dict(PyObject* base_dict, const char* prefix)
         return false;
     }
 
+    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
+    if (corrections && !PyLong_Check(corrections))
+    {
+        PyErr_Format(PyExc_TypeError,
+            "%s.corrections must be an integer (RtkCorrections)", prefix);
+        return false;
+    }
+
+    if (corrections)
+    {
+        int corrections_val = (int)PyLong_AsLong(corrections);
+        if (corrections_val != JP_GNSS_RTK_CORRECTIONS_FULL &&
+            corrections_val != JP_GNSS_RTK_CORRECTIONS_TINY)
+        {
+            PyErr_Format(PyExc_ValueError,
+                "%s.corrections must be RtkCorrections.FULL or "
+                "RtkCorrections.TINY", prefix);
+            return false;
+        }
+    }
+
     if (base_mode_val == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
         PyObject* si_dict = PyDict_GetItemString(base_dict,
@@ -2314,27 +2335,6 @@ static bool validate_config(PyObject* config_dict)
             return false;
         }
 
-        PyObject* corrections = PyDict_GetItemString(rtk_dict, "corrections");
-        if (corrections && !PyLong_Check(corrections))
-        {
-            PyErr_SetString(PyExc_TypeError,
-                "rtk.corrections must be an integer (RtkCorrections)");
-            return false;
-        }
-
-        if (corrections)
-        {
-            int corrections_val = (int)PyLong_AsLong(corrections);
-            if (corrections_val != JP_GNSS_RTK_CORRECTIONS_FULL &&
-                corrections_val != JP_GNSS_RTK_CORRECTIONS_TINY)
-            {
-                PyErr_SetString(PyExc_ValueError,
-                    "rtk.corrections must be RtkCorrections.FULL or "
-                    "RtkCorrections.TINY");
-                return false;
-            }
-        }
-
         PyObject* base_dict = PyDict_GetItemString(rtk_dict, "base");
         if (base_dict && base_dict != Py_None &&
             !PyDict_Check(base_dict))
@@ -2452,6 +2452,12 @@ static void populate_base_config_from_dict(PyObject* base_dict,
     if (base_mode)
         base->base_mode =
             (jp_gnss_base_mode_t)PyLong_AsLong(base_mode);
+
+    base->corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
+    if (corrections)
+        base->corrections =
+            (jp_gnss_rtk_corrections_set_t)PyLong_AsLong(corrections);
 
     if (base->base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
@@ -2741,12 +2747,6 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         if (rtk_mode)
             config->rtk.mode =
                 (jp_gnss_rtk_mode_t)PyLong_AsLong(rtk_mode);
-
-        config->rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
-        PyObject* corrections = PyDict_GetItemString(rtk_dict, "corrections");
-        if (corrections)
-            config->rtk.corrections =
-                (jp_gnss_rtk_corrections_set_t)PyLong_AsLong(corrections);
 
         config->rtk.has_base_config = false;
         PyObject* base_dict = PyDict_GetItemString(rtk_dict, "base");
@@ -3987,7 +3987,7 @@ static PyMethodDef GnssHat_methods[] = {
         (PyCFunction)GnssHat_rtk_get_corrections,
         METH_NOARGS,
         "Get the newest complete epoch of RTK base corrections: the MSM "
-        "frames of the set chosen by rtk.corrections plus 1005 and 1230. "
+        "frames of the set chosen by rtk.base.corrections plus 1005 and 1230. "
         "Returns a list of bytes objects (RTCM3 frames), empty until the "
         "base has data. Raises RuntimeError if the HAT is not an RTK base."
     },

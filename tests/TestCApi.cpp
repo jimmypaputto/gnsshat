@@ -87,13 +87,13 @@ TEST(CApi, ConfigInitSendsFullCorrections)
     std::memset(&config, 0xFF, sizeof(config));
     jp_gnss_gnss_config_init(&config);
 
-    EXPECT_EQ(config.rtk.corrections, JP_GNSS_RTK_CORRECTIONS_FULL);
+    EXPECT_EQ(config.rtk.base.corrections, JP_GNSS_RTK_CORRECTIONS_FULL);
 }
 
 TEST(CApi, CorrectionsDefaultToFullInCpp)
 {
-    EXPECT_EQ(RtkConfig().corrections, ERtkCorrections::Full);
-    EXPECT_EQ(RtkConfig{ .mode = ERtkMode::Base }.corrections,
+    EXPECT_EQ(BaseConfig().corrections, ERtkCorrections::Full);
+    EXPECT_EQ(BaseConfig{ .mode = BaseConfig::SurveyIn{} }.corrections,
         ERtkCorrections::Full);
 }
 

@@ -73,9 +73,9 @@ int main(int argc, char* argv[])
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
-                }
-            },
-            .corrections = ERtkCorrections::Full
+                },
+                .corrections = ERtkCorrections::Full
+            }
         }
     };
 

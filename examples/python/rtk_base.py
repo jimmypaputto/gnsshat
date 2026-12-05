@@ -40,9 +40,9 @@ def create_survey_in_config() -> dict:
                 'survey_in': {
                     'minimum_observation_time_s': 120,
                     'required_position_accuracy_m': 50.0
-                }
-            },
-            'corrections': gnsshat.RtkCorrections.FULL
+                },
+                'corrections': gnsshat.RtkCorrections.FULL
+            }
         }
     }
 
@@ -74,9 +74,9 @@ def create_fixed_position_lla_config() -> dict:
                         'height_m': 110.0
                     },
                     'position_accuracy_m': 0.5
-                }
-            },
-            'corrections': gnsshat.RtkCorrections.FULL
+                },
+                'corrections': gnsshat.RtkCorrections.FULL
+            }
         }
     }
 
@@ -108,9 +108,9 @@ def create_fixed_position_ecef_config() -> dict:
                         'z_m': 5049982.321
                     },
                     'position_accuracy_m': 0.5
-                }
-            },
-            'corrections': gnsshat.RtkCorrections.FULL
+                },
+                'corrections': gnsshat.RtkCorrections.FULL
+            }
         }
     }
 

@@ -361,7 +361,7 @@ void StartupBase::baseConfig2Registers(const BaseConfig& baseConfig)
 
 void StartupBase::constellationRtkCorrections2Registers(
     std::optional<GnssConfig::Constellations> constellations,
-    ERtkCorrections corrections)
+    ERtkCorrections eRtkCorrections)
 {
     using namespace UbxCfgKeys;
     auto& ecv = StartupBase::expectedConfigValues_;
@@ -369,8 +369,8 @@ void StartupBase::constellationRtkCorrections2Registers(
     if (constellations == std::nullopt)
         constellations = createDefaultsConstellations(EUbloxModule::F9P);
 
-    const bool full = corrections == ERtkCorrections::Full;
-    const bool tiny = corrections == ERtkCorrections::Tiny;
+    const bool full = eRtkCorrections == ERtkCorrections::Full;
+    const bool tiny = eRtkCorrections == ERtkCorrections::Tiny;
     const std::vector<std::pair<uint32_t, bool>> rtkCorrectionKeys = {
         { CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, constellations->gps && tiny },
         { CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, constellations->gps && full },
@@ -1335,7 +1335,7 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
 
     baseConfig2Registers(config.rtk->base.value());
     constellationRtkCorrections2Registers(config.constellations,
-        config.rtk->corrections);
+        config.rtk->base->corrections);
 }
 
 bool F9PStartup::execute()

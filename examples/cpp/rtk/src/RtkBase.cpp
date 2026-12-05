@@ -44,9 +44,9 @@ GnssConfig createSurveyInConfig()
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
-                }
-            },
-            .corrections = ERtkCorrections::Full
+                },
+                .corrections = ERtkCorrections::Full
+            }
         }
     };
 }
@@ -73,9 +73,9 @@ GnssConfig createFixedPositionConfig_Lla()
                         .height_m      = 110.0
                     },
                     .positionAccuracy_m = 0.5
-                }
-            },
-            .corrections = ERtkCorrections::Full
+                },
+                .corrections = ERtkCorrections::Full
+            }
         }
     };
 }
@@ -102,9 +102,9 @@ GnssConfig createFixedPositionConfig_Ecef()
                         .z_m = 5049982.321
                     },
                     .positionAccuracy_m = 0.5
-                }
-            },
-            .corrections = ERtkCorrections::Full
+                },
+                .corrections = ERtkCorrections::Full
+            }
         }
     };
 }

@@ -111,6 +111,7 @@ struct RtkBaseToolConfig
         {
             base.mode = BaseConfig::SurveyIn{surveyInMinTime_s, surveyInAccuracy_m};
         }
+        base.corrections = corrections;
 
         ETimepulsePinPolarity pol = (timepulsePolarity == "falling")
             ? ETimepulsePinPolarity::FallingEdgeAtTopOfSecond
@@ -128,8 +129,7 @@ struct RtkBaseToolConfig
             .geofencing = std::nullopt,
             .rtk = RtkConfig{
                 .mode = ERtkMode::Base,
-                .base = base,
-                .corrections = corrections
+                .base = base
             }
         };
     }

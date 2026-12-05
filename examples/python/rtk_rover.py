@@ -33,8 +33,7 @@ def create_config() -> dict:
         },
         'geofencing': None,
         'rtk': {
-            'mode': gnsshat.RtkMode.ROVER,
-            'corrections': gnsshat.RtkCorrections.FULL
+            'mode': gnsshat.RtkMode.ROVER
         }
     }
 

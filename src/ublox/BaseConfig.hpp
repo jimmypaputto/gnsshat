@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <variant>
 
+#include "ERtkCorrections.hpp"
+
 
 namespace JimmyPaputto
 {
@@ -41,6 +43,7 @@ struct BaseConfig
     };
 
     std::variant<SurveyIn, FixedPosition> mode;
+    ERtkCorrections corrections{ERtkCorrections::Full};
 };
 
 bool checkBaseConfig(const BaseConfig& baseConfig);
