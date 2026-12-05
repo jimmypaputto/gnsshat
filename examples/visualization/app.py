@@ -1812,7 +1812,7 @@ def ros2_nav_to_pvt_data(nav_msg):
         'altitude_msl': float(pvt.altitude_msl),
         'speed_over_ground': float(pvt.speed_over_ground),
         'heading': float(pvt.heading),
-        'satellites_used_in_fix': int(pvt.visible_satellites),
+        'satellites_used_in_fix': int(pvt.satellites_used_in_fix),
         'hdop': float(dop.horizontal),
         'fix_quality': fix_quality_map.get(pvt.fix_quality, "Unknown"),
         'fix_status': fix_status_map.get(pvt.fix_status, "Void"),
