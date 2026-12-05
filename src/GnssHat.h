@@ -246,7 +246,6 @@ typedef struct
     float horizontal_accuracy;
     float vertical_accuracy;
 
-    bool has_last_correction_age;
     jp_gnss_correction_age_t last_correction_age;
 } jp_gnss_position_velocity_time_t;
 

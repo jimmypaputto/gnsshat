@@ -20,9 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `velocityNorth`, `velocityEast` and `velocityDown` in m/s (C and Python
   `velocity_north`, `velocity_east`, `velocity_down`)
 - An RTK rover could not tell how old the corrections in its solution were.
-  On the RTK HAT `lastCorrectionAge` (`ECorrectionAge`; C
-  `last_correction_age` with `has_last_correction_age`, Python
-  `CorrectionAge` or `None`) gives the age range that UBX-NAV-PVT reports
+  `lastCorrectionAge` (`ECorrectionAge`; C and Python
+  `last_correction_age`) gives the age range that UBX-NAV-PVT reports, and
+  `NotAvailable` without corrections
 - On the RTK HAT the position had only the 1e-7° and 1 mm resolution of
   UBX-NAV-PVT, coarser than an RTK fix. The library now enables
   UBX-NAV-HPPOSLLH and takes latitude, longitude, altitudes and accuracies

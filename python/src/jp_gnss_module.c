@@ -64,7 +64,7 @@ typedef struct
     int fix_quality;
     int fix_status;
     int fix_type;
-    PyObject* last_correction_age;
+    int last_correction_age;
     PyObject* utc_time;   /* UtcTime object */
     PyObject* date;       /* Date object    */
 } PositionVelocityTime;
@@ -1431,8 +1431,7 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
         self->fix_quality = 0;
         self->fix_status = 0;
         self->fix_type = 0;
-        self->last_correction_age = Py_None;
-        Py_INCREF(Py_None);
+        self->last_correction_age = 0;
         self->utc_time = UtcTimeType.tp_alloc(&UtcTimeType, 0);
         if (self->utc_time) {
             ((UtcTime*)self->utc_time)->valid = Py_False;
@@ -1449,7 +1448,6 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
 
 static void PositionVelocityTime_dealloc(PositionVelocityTime* self)
 {
-    Py_XDECREF(self->last_correction_age);
     Py_XDECREF(self->utc_time);
     Py_XDECREF(self->date);
     Py_TYPE(self)->tp_free((PyObject*)self);
@@ -1473,11 +1471,6 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         date_repr = Date_str((Date*)self->date);
         if (date_repr) date_str = PyUnicode_AsUTF8(date_repr);
     }
-
-    char correction_age_str[16] = "None";
-    if (self->last_correction_age && self->last_correction_age != Py_None)
-        snprintf(correction_age_str, sizeof(correction_age_str), "%ld",
-            PyLong_AsLong(self->last_correction_age));
 
     char buffer[4096];
     snprintf(
@@ -1504,7 +1497,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         "    satellites_used_in_fix=%d\n"
         "    horizontal_accuracy=%.2fm\n"
         "    vertical_accuracy=%.2fm\n"
-        "    last_correction_age=%s\n"
+        "    last_correction_age=%d\n"
         ")",
         self->iTOW,
         self->fix_quality,
@@ -1526,7 +1519,7 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         self->satellites_used_in_fix,
         self->horizontal_accuracy,
         self->vertical_accuracy,
-        correction_age_str
+        self->last_correction_age
     );
 
     Py_XDECREF(utc_repr);
@@ -1664,11 +1657,10 @@ static PyMemberDef PositionVelocityTime_members[] = {
     },
     {
         "last_correction_age",
-        T_OBJECT,
+        T_INT,
         offsetof(PositionVelocityTime, last_correction_age),
-        READONLY,
-        "Age of the last RTK correction (use CorrectionAge IntEnum to "
-        "interpret); None on modules other than the NEO-F9P"
+        0,
+        "Age of the last correction (use CorrectionAge IntEnum to interpret)"
     },
     {
         "utc_time",
@@ -2974,7 +2966,6 @@ static inline PositionVelocityTime* PVT_alloc(void)
             &PositionVelocityTimeType, 0);
     if (self)
     {
-        self->last_correction_age = NULL;
         self->utc_time = NULL;
         self->date = NULL;
     }
@@ -3150,22 +3141,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
     pvt->fix_quality = (int)nav->pvt.fix_quality;
     pvt->fix_status = (int)nav->pvt.fix_status;
     pvt->fix_type = (int)nav->pvt.fix_type;
-    if (nav->pvt.has_last_correction_age)
-    {
-        pvt->last_correction_age =
-            PyLong_FromLong((long)nav->pvt.last_correction_age);
-        if (!pvt->last_correction_age)
-        {
-            Py_DECREF(pvt);
-            Py_DECREF(nav_obj);
-            return NULL;
-        }
-    }
-    else
-    {
-        pvt->last_correction_age = Py_None;
-        Py_INCREF(Py_None);
-    }
+    pvt->last_correction_age = (int)nav->pvt.last_correction_age;
 
     /* Populate UtcTime object */
     UtcTime* utc = UtcTime_alloc();

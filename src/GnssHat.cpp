@@ -509,8 +509,7 @@ bool GnssHat::start(const GnssConfig& config)
     }
     configRegistry_ = std::make_unique<UbloxConfigRegistry>(config_);
     ubxParser_ = std::make_unique<UbxParser>(
-        *configRegistry_, navigationStore_, timeMarkNotifier_,
-        ubloxModule<StartupStrategy>()
+        *configRegistry_, navigationStore_, timeMarkNotifier_
     );
     startupStrategy_ = std::make_unique<StartupStrategy>(
         *commDriver_, *configRegistry_, *ubxParser_

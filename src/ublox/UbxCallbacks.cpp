@@ -29,8 +29,7 @@ namespace JimmyPaputto
 {
 
 UbxCallbacks::UbxCallbacks(IUbloxConfigRegistry& configRegistry,
-    NavigationStore& navigationStore, Notifier& timeMarkNotifier,
-    EUbloxModule ubloxSom)
+    NavigationStore& navigationStore, Notifier& timeMarkNotifier)
 :	timeMarkNotifier_(timeMarkNotifier)
 {
     using enum EUbxMsg;
@@ -103,11 +102,9 @@ UbxCallbacks::UbxCallbacks(IUbloxConfigRegistry& configRegistry,
         navigationStore.highPrecisionPosition(ubxNavHpposllh.position());
     };
 
-    callbacks_[to_underlying(UBX_NAV_PVT)] = [this, &navigationStore, ubloxSom](ubxmsg::IUbxMsg& ubxMsg) -> void {
+    callbacks_[to_underlying(UBX_NAV_PVT)] = [this, &navigationStore](ubxmsg::IUbxMsg& ubxMsg) -> void {
         const auto& ubxNavPvt = static_cast<ubxmsg::UBX_NAV_PVT&>(ubxMsg);
-        auto pvt = ubxNavPvt.pvt();
-        if (ubloxSom != EUbloxModule::F9P)
-            pvt.lastCorrectionAge = std::nullopt;
+        const auto pvt = ubxNavPvt.pvt();
         navigationStore.pvt(pvt);
         pvtITOW_ = pvt.iTOW;
     };

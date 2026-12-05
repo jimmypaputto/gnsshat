@@ -294,7 +294,7 @@ fields instead.
 | `fix_quality` | `int` | `FixQuality` enum value |
 | `fix_status` | `int` | `FixStatus` enum value |
 | `fix_type` | `int` | `FixType` enum value |
-| `last_correction_age` | `int` or `None` | `CorrectionAge` enum value: age of the last RTK correction; `None` on HATs other than the RTK HAT (NEO-F9P) |
+| `last_correction_age` | `int` | `CorrectionAge` enum value: age of the last correction; `NOT_AVAILABLE` without corrections |
 | `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.accuracy` (ns) |
 | `date` | `Date` | `.day`, `.month`, `.year`, `.valid` |
 

@@ -5,8 +5,6 @@
 #ifndef POSITION_VELOCITY_TIME_HPP_
 #define POSITION_VELOCITY_TIME_HPP_
 
-#include <optional>
-
 #include "ECorrectionAge.hpp"
 #include "EFixQuality.hpp"
 #include "EFixStatus.hpp"
@@ -64,7 +62,7 @@ struct PositionVelocityTime
     float horizontalAccuracy;
     float verticalAccuracy;
 
-    std::optional<ECorrectionAge> lastCorrectionAge;
+    ECorrectionAge lastCorrectionAge;
 };
 
 }  // JimmyPaputto

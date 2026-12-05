@@ -28,8 +28,7 @@ public:
     static constexpr std::size_t maxFrameSize = 4096;
 
     explicit UbxParser(IUbloxConfigRegistry& configRegistry,
-        NavigationStore& navigationStore, Notifier& timeMarkNotifier,
-        EUbloxModule ubloxSom);
+        NavigationStore& navigationStore, Notifier& timeMarkNotifier);
 
     // Dispatches every complete frame in `buffer` and returns the frame cut
     // off at its end, as a view into `buffer` (empty when there is none).

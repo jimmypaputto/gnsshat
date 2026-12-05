@@ -430,7 +430,7 @@ On the RTK HAT, latitude, longitude, both altitudes and the horizontal and verti
 
 `pvt.date.valid` and `pvt.utc.valid` say whether the date and the time of day can be trusted, not only whether the receiver has some value. `utc.valid` requires the time to be valid and fully resolved (no remaining ambiguity of whole seconds). On a receiver that reports confirmation (UBX-NAV-PVT `confirmedAvai`), both also require the date or time to be confirmed by a second, independent source. After a cold start this takes from a few seconds to a few minutes, and until then the receiver can report a wrong date.
 
-`pvt.lastCorrectionAge` is the age of the last RTK correction applied, in the ranges u-blox reports (`ECorrectionAge`). It is set only on the NEO-F9P (RTK HAT) and is `std::nullopt` on the other HATs; in C `has_last_correction_age` is false and in Python `last_correction_age` is `None`.
+`pvt.lastCorrectionAge` is the age of the last correction applied, in the ranges u-blox reports (`ECorrectionAge`). Without corrections it is `ECorrectionAge::NotAvailable`.
 
 Full field documentation is in the C++ headers: [`Navigation.hpp`](src/ublox/Navigation.hpp), [`PositionVelocityTime.hpp`](src/ublox/PositionVelocityTime.hpp), [`DilutionOverPrecision.hpp`](src/ublox/DilutionOverPrecision.hpp), [`SatelliteInfo.hpp`](src/ublox/SatelliteInfo.hpp), [`RFBlock.hpp`](src/ublox/RFBlock.hpp), [`Geofencing.hpp`](src/ublox/Geofencing.hpp).
 

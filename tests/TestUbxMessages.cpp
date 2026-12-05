@@ -285,8 +285,7 @@ TEST_F(NavPvtTest, CorrectionAgeCodesAboveTwelveMeanAtLeast120s)
         UBX_NAV_PVT msg;
         ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
-        ASSERT_TRUE(msg.pvt().lastCorrectionAge.has_value());
-        EXPECT_EQ(*msg.pvt().lastCorrectionAge,
+        EXPECT_EQ(msg.pvt().lastCorrectionAge,
             ECorrectionAge(std::min<uint16_t>(code, 12)));
     }
 }

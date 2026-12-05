@@ -143,9 +143,6 @@ auto main(int argc, char* argv[]) -> int
     while (const auto nav = ubxHat->waitAndGetFreshNavigation())
     {
         const auto& pvt = nav->pvt;
-        const std::string correctionAge = pvt.lastCorrectionAge
-            ? Utils::correctionAge2string(*pvt.lastCorrectionAge)
-            : "n/a";
         printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d  "
             "correction age=%s\r\n",
             Utils::utcTimeFromGnss_ISO8601(pvt).c_str(),
@@ -153,7 +150,7 @@ auto main(int argc, char* argv[]) -> int
             Utils::eFixType2string(pvt.fixType).c_str(),
             pvt.latitude, pvt.longitude,
             pvt.altitude, pvt.satellitesUsedInFix,
-            correctionAge.c_str()
+            Utils::correctionAge2string(pvt.lastCorrectionAge).c_str()
         );
     }
 

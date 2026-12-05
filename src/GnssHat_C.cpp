@@ -514,10 +514,8 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.satellites_used_in_fix = cpp_nav.pvt.satellitesUsedInFix;
     c_nav.pvt.horizontal_accuracy = cpp_nav.pvt.horizontalAccuracy;
     c_nav.pvt.vertical_accuracy = cpp_nav.pvt.verticalAccuracy;
-    c_nav.pvt.has_last_correction_age =
-        cpp_nav.pvt.lastCorrectionAge.has_value();
     c_nav.pvt.last_correction_age = static_cast<jp_gnss_correction_age_t>(
-        cpp_nav.pvt.lastCorrectionAge.value_or(ECorrectionAge::NotAvailable));
+        cpp_nav.pvt.lastCorrectionAge);
     
     c_nav.geofencing.cfg.pio_pin_number = cpp_nav.geofencing.cfg.pioPinNumber;
     c_nav.geofencing.cfg.pin_polarity = convert_pio_pin_polarity(

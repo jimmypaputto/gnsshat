@@ -12,7 +12,6 @@
 #include <utility>
 
 #include "EUbxMsg.hpp"
-#include "GnssConfig.hpp"
 #include "IUbloxConfigRegistry.hpp"
 #include "NavigationStore.hpp"
 #include "ubxmsg/IUbxMsg.hpp"
@@ -26,8 +25,7 @@ class UbxCallbacks
 {
 public:
     explicit UbxCallbacks(IUbloxConfigRegistry& configRegistry,
-        NavigationStore& navigationStore, Notifier& timeMarkNotifier,
-        EUbloxModule ubloxSom);
+        NavigationStore& navigationStore, Notifier& timeMarkNotifier);
 
     void run(ubxmsg::IUbxMsg& ubxMsg, const EUbxMsg& eUbxMsg);
 
