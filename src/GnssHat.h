@@ -342,6 +342,12 @@ typedef enum
 
 typedef enum
 {
+    JP_GNSS_RTK_CORRECTIONS_FULL = 0x00,
+    JP_GNSS_RTK_CORRECTIONS_TINY = 0x01
+} jp_gnss_rtk_corrections_set_t;
+
+typedef enum
+{
     JP_GNSS_BASE_MODE_SURVEY_IN      = 0x00,
     JP_GNSS_BASE_MODE_FIXED_POSITION = 0x01
 } jp_gnss_base_mode_t;
@@ -392,6 +398,7 @@ typedef struct
     jp_gnss_rtk_mode_t mode;
     bool has_base_config;
     jp_gnss_base_config_t base;
+    jp_gnss_rtk_corrections_set_t corrections;
 } jp_gnss_rtk_config_t;
 
 typedef struct
@@ -588,7 +595,8 @@ typedef enum
 {
     JP_GNSS_HAT_EVENT_NAVIGATION = 0,
     JP_GNSS_HAT_EVENT_TIME_MARK  = 1,
-    JP_GNSS_HAT_EVENT_TIMEPULSE  = 2
+    JP_GNSS_HAT_EVENT_TIMEPULSE  = 2,
+    JP_GNSS_HAT_EVENT_RTK_CORRECTIONS = 3
 } jp_gnss_hat_event_t;
 
 typedef enum
@@ -644,9 +652,9 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat);
 /* Blocks until the next `event` like the waits above, but for at most
  * `timeout_ms`, for code that has work to do between waits, e.g. a language
  * binding running signal handlers. READY: read the data with
- * jp_gnss_hat_get_navigation() or jp_gnss_hat_get_time_mark(). STOPPED: the
- * event will never come, in the same cases in which the waits above return
- * false. */
+ * jp_gnss_hat_get_navigation(), jp_gnss_hat_get_time_mark() or
+ * jp_gnss_rtk_get_corrections(). STOPPED: the event will never come, in the
+ * same cases in which the waits above return false. */
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     jp_gnss_hat_event_t event, uint32_t timeout_ms);
 
@@ -664,12 +672,14 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config);
 bool jp_gnss_gnss_config_add_geofence(jp_gnss_gnss_config_t* config,
     jp_gnss_geofence_t geofence);
 
-/* NULL when the HAT is not an RTK base (no RTK or rover mode); count is 0
- * while the base has no corrections yet. Free with
+/* The newest complete epoch of corrections. NULL when the HAT is not an RTK
+ * base (no RTK or rover mode); count is 0 while the base has no corrections
+ * yet. Free with jp_gnss_rtk_corrections_free(). */
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_corrections(jp_gnss_hat_t* hat);
+/* Blocks until the base completes the next epoch of corrections; NULL when
+ * the HAT is not the RTK HAT or the waits are stopped. Free with
  * jp_gnss_rtk_corrections_free(). */
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_full_corrections(
-    jp_gnss_hat_t* hat);
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_tiny_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_hat_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat);
 jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
     uint16_t id);

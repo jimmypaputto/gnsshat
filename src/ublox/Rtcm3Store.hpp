@@ -5,6 +5,7 @@
 #ifndef JP_RTCM3_STORE_HPP_
 #define JP_RTCM3_STORE_HPP_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -24,17 +25,17 @@ class Rtcm3Store final
 public:
     // 3-byte header, up to 1023 bytes of payload, 3-byte CRC.
     static constexpr std::size_t maxFrameSize = 3 + 1023 + 3;
+    static constexpr std::size_t maxFramesInBundle = 16;
 
-    explicit Rtcm3Store();
+    explicit Rtcm3Store(Notifier& correctionsNotifier);
 
     void updateFrame(const uint16_t id, std::span<const uint8_t> newFrame);
+    std::vector<std::vector<uint8_t>> corrections() const;
     void updateFramesAndNotify(
         const std::vector<std::vector<uint8_t>>& newFrames
     );
 
     std::vector<uint8_t> getFrame(const uint16_t id) const;
-    std::vector<std::vector<uint8_t>> getFrames(
-        std::span<const uint16_t> ids) const;
 
     std::vector<std::vector<uint8_t>> waitForFrames();
 
@@ -45,6 +46,20 @@ public:
         std::vector<std::vector<uint8_t>>& frames);
 
 private:
+    struct Bundle
+    {
+        std::array<uint16_t, maxFramesInBundle> ids;
+        std::vector<std::vector<uint8_t>> frames;
+        std::size_t size;
+    };
+
+    static Bundle reservedBundle();
+    void addToOpenBundle(const uint16_t id, std::span<const uint8_t> frame);
+    void publishOpenBundle();
+
+    Bundle openBundle_;
+    Bundle readyBundle_;
+    Notifier& correctionsNotifier_;
     std::unordered_map<uint16_t, std::vector<uint8_t>> frames_;
     std::vector<std::vector<uint8_t>> incomingFrames_;
     mutable JPGuard xSemaphore_;

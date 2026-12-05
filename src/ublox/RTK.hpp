@@ -15,8 +15,7 @@ namespace JimmyPaputto
 class IBase
 {
 public:
-    virtual std::vector<std::vector<uint8_t>> getFullCorrections() = 0;  // M7M
-    virtual std::vector<std::vector<uint8_t>> getTinyCorrections() = 0;  // M4M
+    virtual std::vector<std::vector<uint8_t>> getCorrections() = 0;
     virtual std::vector<uint8_t> getRtcm3Frame(const uint16_t id) = 0;
 
     virtual ~IBase() = default;

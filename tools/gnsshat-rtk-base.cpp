@@ -458,6 +458,8 @@ int main(int argc, char* argv[])
         cfg.resetMode == EResetMode::Cold ? "cold" :
         cfg.resetMode == EResetMode::Hot  ? "hot" : "none");
     logLine(LogLvl::Info, "  Base mode:  %s", cfg.baseMode.c_str());
+    logLine(LogLvl::Info, "  Corrections: %s",
+        cfg.corrections == ERtkCorrections::Tiny ? "tiny (MSM4)" : "full (MSM7)");
     logLine(LogLvl::Info, "  NTRIP mode: %s on %s:%u/%s",
         cfg.ntripMode == ENtripMode::Caster ? "caster" : "server",
         cfg.ntripHost.c_str(), cfg.ntripPort, cfg.ntripMountpoint.c_str());
@@ -738,13 +740,16 @@ int main(int argc, char* argv[])
         }
         else
         {
-            auto corrections = hat->rtk()->base()->getFullCorrections();
-            if (corrections.empty())
+            const auto freshCorrections = hat->waitForEvent(
+                EHatEvent::RtkCorrections, std::chrono::milliseconds(0));
+            if (freshCorrections != EWaitResult::Ready)
             {
-                setPhase(Phase::FixNoRtcm, "base fix acquired, waiting for RTCM");
+                if (phase != Phase::Streaming)
+                    setPhase(Phase::FixNoRtcm, "base fix acquired, waiting for RTCM");
             }
             else
             {
+                const auto corrections = hat->rtk()->base()->getCorrections();
                 size_t thisBytes = 0;
                 for (const auto& frame : corrections) thisBytes += frame.size();
 

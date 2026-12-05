@@ -313,10 +313,11 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 | `timepulse(stop = {})` | Block until next timepulse; `false` when not enabled or stopped |
 | `timeMark()` | Return last `TimeMark` or `std::nullopt` (non-blocking) |
 | `waitAndGetFreshTimeMark(stop = {})` | Block until new TimeMark event arrives; `std::nullopt` without a time mark input or once stopped |
+| `waitAndGetFreshCorrections(stop = {})` | Block until the RTK base completes the next epoch of RTCM3 corrections; `std::nullopt` on a HAT without RTK or once stopped |
 | `startForwardForGpsd()` / `stopForwardForGpsd()` | NMEA forwarding to virtual serial port for gpsd |
 | `joinForwardForGpsd()` | Block until forwarding is stopped (`stopForwardForGpsd()`, `shutdown()`, destruction) |
 | `getGpsdDevicePath()` | Virtual serial port path (for gpsd config), empty while forwarding is off |
-| `waitForEvent(event, timeout)` | Block until the next `EHatEvent` for at most `timeout`; `EWaitResult` says `Ready`, `Timeout` or `Stopped`. For code with work to do between waits; read the data with `navigation()` / `timeMark()` |
+| `waitForEvent(event, timeout)` | Block until the next `EHatEvent` for at most `timeout`; `EWaitResult` says `Ready`, `Timeout` or `Stopped`. For code with work to do between waits; read the data with `navigation()` / `timeMark()` / `rtk()->base()->getCorrections()` |
 | `shutdown()` | Stop every wait and gpsd forwarding of this instance for good; thread-safe, not async-signal-safe |
 
 A wait is stopped in three ways, and a loop on it then ends:
@@ -364,7 +365,7 @@ Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat
 | `dynamicModel` | `EDynamicModel` | Receiver motion model (Portable, Stationary, Pedestrian, Automotive, Sea, Airborne1G/2G/4G, Wrist, Bike, Mower, Escooter) |
 | `timepulsePinConfig` | `TimepulsePinConfig` | Time pulse output on GPIO 5: enable/disable, frequency, pulse width (0.0--0.99), polarity, optional separate pulse config when no fix |
 | `geofencing` | `optional` | Up to 4 geofences (lat, lon, radius), confidence level (0--5 sigma), optional PIO pin polarity. **Not supported on TIME HAT** |
-| `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA). **Only for RTK HAT** |
+| `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA). `corrections` picks the RTCM3 set a base sends: `ERtkCorrections::Full` (MSM7, default) or `Tiny` (MSM4). **Only for RTK HAT** |
 | `timing` | `optional` | Timing configuration for TIME HAT. Contains `enableTimeMark` (bool, enable UBX-TIM-TM2) and optional `timeBase` (Survey-In or Fixed Position for improved time accuracy). **Only for TIME HAT** |
 | `constellations` | `optional` | Satellite systems the receiver uses: `gps`, `galileo`, `beidou`, `glonass`, `qzss`, `sbas` (bools, all `true` by default). Not set: all the systems of the HAT. See [Constellations](#constellations) |
 
@@ -444,10 +445,13 @@ The RTK HAT (NEO-F9P) supports centimeter-level positioning. Access RTK function
 **Base station** - configure Survey-In (auto-determine position) or Fixed Position (known ECEF/LLA coordinates), then retrieve RTCM3 corrections:
 
 ```cpp
-auto corrections = hat->rtk()->base()->getTinyCorrections();  // compact set (M4M)
-auto corrections = hat->rtk()->base()->getFullCorrections();  // full set (M7M)
-auto frame = hat->rtk()->base()->getRtcm3Frame(1077);         // specific message
+while (const auto corrections = hat->waitAndGetFreshCorrections())  // each epoch
+    caster.feed(*corrections);
+auto corrections = hat->rtk()->base()->getCorrections();  // newest epoch, no wait
+auto frame = hat->rtk()->base()->getRtcm3Frame(1077);     // newest frame of one type
 ```
+
+`RtkConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept.
 
 **Rover** - inject corrections received from a base station:
 
@@ -575,7 +579,7 @@ journalctl -u gnsshat-rtk-base -f
 
 ## Architecture
 
-The library is multi-threaded. All navigation data access is mutex-protected, so any number of threads can call `navigation()` concurrently. Each epoch, however, wakes only one waiting thread: a fresh-data notification is consumed by the call that receives it, so threads blocked in `waitAndGetFreshNavigation()` (or `waitForEvent()`) at the same time split the epochs between them. Let one thread wait for fresh data and have the others read `navigation()`. The same holds for `waitAndGetFreshTimeMark()` and `timepulse()`. gpsd forwarding does not take epochs from your thread. Thread safety covers the operations documented above, not arbitrary concurrent configuration or lifecycle changes. The data flow is event-driven (GPIO interrupts on SPI HATs, epoll on UART HAT) with no busy-wait loops.
+The library is multi-threaded. All navigation data access is mutex-protected, so any number of threads can call `navigation()` concurrently. Each epoch, however, wakes only one waiting thread: a fresh-data notification is consumed by the call that receives it, so threads blocked in `waitAndGetFreshNavigation()` (or `waitForEvent()`) at the same time split the epochs between them. Let one thread wait for fresh data and have the others read `navigation()`. The same holds for `waitAndGetFreshTimeMark()`, `waitAndGetFreshCorrections()` and `timepulse()`. gpsd forwarding does not take epochs from your thread. Thread safety covers the operations documented above, not arbitrary concurrent configuration or lifecycle changes. The data flow is event-driven (GPIO interrupts on SPI HATs, epoll on UART HAT) with no busy-wait loops.
 
 | HAT | Threads | Data Flow |
 |-----|---------|-----------|

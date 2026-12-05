@@ -326,9 +326,9 @@ TEST(StartupConstellations, ABaseSendsRtcmOnlyForTheSystemsItUses)
     EXPECT_EQ(storedValue(run.receiver,
         UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_UART2), on);
     EXPECT_EQ(storedValue(run.receiver,
-        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_UART2), on);
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_UART2), on);
     EXPECT_EQ(storedValue(run.receiver,
-        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_UART2), on);
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1087_UART2), on);
     EXPECT_EQ(storedValue(run.receiver,
         UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_UART2), on);
     EXPECT_EQ(storedValue(run.receiver,
@@ -347,14 +347,69 @@ TEST(StartupConstellations, AllBaseMessagesAreSentByDefault)
 
     ASSERT_TRUE(run.result);
     for (const auto key : {
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1087_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1097_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_UART2
+    })
+    {
+        EXPECT_EQ(storedValue(run.receiver, key), std::vector<uint8_t>{ 1 })
+            << std::hex << key;
+    }
+}
+
+TEST(StartupRtkCorrections, FullSendsOnlyMsm7)
+{
+    GnssConfig config = rtkBase({});
+    config.rtk->corrections = ERtkCorrections::Full;
+    F9PStartupRun run { config };
+
+    ASSERT_TRUE(run.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    for (const auto key : {
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1087_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1097_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_UART2
+    })
+        EXPECT_EQ(storedValue(run.receiver, key), on) << std::hex << key;
+    for (const auto key : {
         UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_UART2,
         UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_UART2,
         UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1094_UART2,
         UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_UART2
     })
-    {
-        EXPECT_EQ(storedValue(run.receiver, key), std::vector<uint8_t>{ 1 });
-    }
+        EXPECT_EQ(storedValue(run.receiver, key), off) << std::hex << key;
+}
+
+TEST(StartupRtkCorrections, TinySendsOnlyMsm4)
+{
+    GnssConfig config = rtkBase({});
+    config.rtk->corrections = ERtkCorrections::Tiny;
+    F9PStartupRun run { config };
+
+    ASSERT_TRUE(run.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    for (const auto key : {
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1094_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_UART2
+    })
+        EXPECT_EQ(storedValue(run.receiver, key), on) << std::hex << key;
+    for (const auto key : {
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1087_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1097_UART2,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_UART2
+    })
+        EXPECT_EQ(storedValue(run.receiver, key), off) << std::hex << key;
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_UART2), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_UART2), on);
 }
 
 TEST(StartupConstellations, TheReceiverGetsTimeToRestartItsGnssSubsystem)

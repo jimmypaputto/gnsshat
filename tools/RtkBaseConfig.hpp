@@ -15,6 +15,7 @@
 
 #include "ublox/BaseConfig.hpp"
 #include "ublox/EDynamicModel.hpp"
+#include "ublox/ERtkCorrections.hpp"
 #include "ublox/ERtkMode.hpp"
 #include "ublox/GnssConfig.hpp"
 #include "ublox/RtkConfig.hpp"
@@ -42,6 +43,7 @@ struct RtkBaseToolConfig
 
     // ── Base mode ───────────────────────────────────────────────────
     std::string baseMode = "survey_in";  // "survey_in" | "fixed"
+    ERtkCorrections corrections = ERtkCorrections::Full;
 
     // Survey-in
     uint32_t surveyInMinTime_s = 120;
@@ -126,7 +128,8 @@ struct RtkBaseToolConfig
             .geofencing = std::nullopt,
             .rtk = RtkConfig{
                 .mode = ERtkMode::Base,
-                .base = base
+                .base = base,
+                .corrections = corrections
             }
         };
     }
@@ -150,6 +153,14 @@ inline EDynamicModel parseDynamicModel(const std::string& s)
     if (s == "escooter")   return EDynamicModel::Escooter;
     std::fprintf(stderr, "Warning: unknown dynamic_model '%s', using stationary\n", s.c_str());
     return EDynamicModel::Stationary;
+}
+
+inline ERtkCorrections parseRtkCorrections(const std::string& s)
+{
+    if (s == "full") return ERtkCorrections::Full;
+    if (s == "tiny") return ERtkCorrections::Tiny;
+    std::fprintf(stderr, "Warning: unknown corrections '%s', using full\n", s.c_str());
+    return ERtkCorrections::Full;
 }
 
 inline ENtripLogLevel parseNtripLogLevel(const std::string& s)
@@ -201,6 +212,8 @@ inline RtkBaseToolConfig loadConfigFromToml(const std::string& path)
         const auto base = toml::find(data, "base");
         if (base.contains("mode"))
             cfg.baseMode = toml::find<std::string>(base, "mode");
+        if (base.contains("corrections"))
+            cfg.corrections = parseRtkCorrections(toml::find<std::string>(base, "corrections"));
 
         // [base.survey_in]
         if (base.contains("survey_in"))

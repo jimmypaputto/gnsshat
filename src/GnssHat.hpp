@@ -75,6 +75,9 @@ public:
     virtual std::optional<TimeMark> waitAndGetFreshTimeMark(
         std::stop_token stop = {}) = 0;
 
+    virtual std::optional<std::vector<std::vector<uint8_t>>>
+        waitAndGetFreshCorrections(std::stop_token stop = {}) = 0;
+
     virtual SystemHealth systemHealth() const = 0;
     virtual std::string swVersion() const = 0;
     virtual std::string hwVersion() const = 0;
@@ -82,9 +85,10 @@ public:
 
     // Blocks until the next `event` like the waits above, but for at most
     // `timeout`, for code that has work to do between waits, e.g. a language
-    // binding running signal handlers. Ready: read the data with navigation()
-    // or timeMark(). Stopped: the event will never come, in the same cases in
-    // which the waits above return std::nullopt / false.
+    // binding running signal handlers. Ready: read the data with navigation(),
+    // timeMark() or rtk()->base()->getCorrections(). Stopped: the event will
+    // never come, in the same cases in which the waits above return
+    // std::nullopt / false.
     virtual EWaitResult waitForEvent(EHatEvent event,
         std::chrono::milliseconds timeout) = 0;
 

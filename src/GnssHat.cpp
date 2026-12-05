@@ -106,6 +106,8 @@ public:
     std::optional<TimeMark> timeMark() const override;
     std::optional<TimeMark> waitAndGetFreshTimeMark(
         std::stop_token stop) override;
+    std::optional<std::vector<std::vector<uint8_t>>>
+        waitAndGetFreshCorrections(std::stop_token stop) override;
 
     EWaitResult waitForEvent(EHatEvent event,
         std::chrono::milliseconds timeout) override;
@@ -264,6 +266,7 @@ class GnssL1L5TRtkHat : public GnssHat
 public:
     explicit GnssL1L5TRtkHat()
     :   GnssHat(std::make_unique<SpiDriver>()),
+        rtcm3Store_(rtkCorrectionsNotifier_),
         rtk_(nullptr)
     {}
 
@@ -294,6 +297,24 @@ public:
         return rtk_.get();
     }
 
+    std::optional<std::vector<std::vector<uint8_t>>>
+        waitAndGetFreshCorrections(std::stop_token stop) override
+    {
+        BlockingCall call(*this);
+        if (!rtkCorrectionsNotifier_.wait(stopSource_.get_token(), stop))
+            return std::nullopt;
+        return rtcm3Store_.corrections();
+    }
+    EWaitResult waitForEvent(EHatEvent event,
+        std::chrono::milliseconds timeout) override
+    {
+        if (event != EHatEvent::RtkCorrections)
+            return GnssHat::waitForEvent(event, timeout);
+
+        BlockingCall call(*this);
+        return waitFor(rtkCorrectionsNotifier_, timeout);
+    }
+
     SystemHealth systemHealth() const override
     {
         return navigationStore_.systemHealth();
@@ -305,6 +326,7 @@ public:
     }
 
 private:
+    Notifier rtkCorrectionsNotifier_;
     Rtcm3Store rtcm3Store_;
     std::unique_ptr<IRtk> rtk_;
 };
@@ -661,6 +683,16 @@ std::optional<TimeMark> GnssHat::waitAndGetFreshTimeMark(std::stop_token)
     return std::nullopt;
 }
 
+std::optional<std::vector<std::vector<uint8_t>>>
+    GnssHat::waitAndGetFreshCorrections(std::stop_token)
+{
+    fprintf(stderr,
+        "[GNSS] RTK corrections are not supported on %.*s. "
+        "Use L1/L5 GNSS RTK HAT.\r\n",
+        static_cast<int>(name().size()), name().data());
+    return std::nullopt;
+}
+
 bool GnssHat::startForwardForGpsd()
 {
     std::lock_guard lock(nmeaForwarderMtx_);
@@ -755,6 +787,9 @@ EWaitResult GnssHat::waitForEvent(EHatEvent event,
         case EHatEvent::TimeMark:
             // Only the TIME HAT has a time mark input; this reports that.
             waitAndGetFreshTimeMark({});
+            return EWaitResult::Stopped;
+        case EHatEvent::RtkCorrections:
+            waitAndGetFreshCorrections({});
             return EWaitResult::Stopped;
     }
     return EWaitResult::Stopped;

@@ -2322,6 +2322,27 @@ static bool validate_config(PyObject* config_dict)
             return false;
         }
 
+        PyObject* corrections = PyDict_GetItemString(rtk_dict, "corrections");
+        if (corrections && !PyLong_Check(corrections))
+        {
+            PyErr_SetString(PyExc_TypeError,
+                "rtk.corrections must be an integer (RtkCorrections)");
+            return false;
+        }
+
+        if (corrections)
+        {
+            int corrections_val = (int)PyLong_AsLong(corrections);
+            if (corrections_val != JP_GNSS_RTK_CORRECTIONS_FULL &&
+                corrections_val != JP_GNSS_RTK_CORRECTIONS_TINY)
+            {
+                PyErr_SetString(PyExc_ValueError,
+                    "rtk.corrections must be RtkCorrections.FULL or "
+                    "RtkCorrections.TINY");
+                return false;
+            }
+        }
+
         PyObject* base_dict = PyDict_GetItemString(rtk_dict, "base");
         if (base_dict && base_dict != Py_None &&
             !PyDict_Check(base_dict))
@@ -2728,6 +2749,12 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         if (rtk_mode)
             config->rtk.mode =
                 (jp_gnss_rtk_mode_t)PyLong_AsLong(rtk_mode);
+
+        config->rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+        PyObject* corrections = PyDict_GetItemString(rtk_dict, "corrections");
+        if (corrections)
+            config->rtk.corrections =
+                (jp_gnss_rtk_corrections_set_t)PyLong_AsLong(corrections);
 
         config->rtk.has_base_config = false;
         PyObject* base_dict = PyDict_GetItemString(rtk_dict, "base");
@@ -3677,28 +3704,32 @@ static PyObject* corrections_to_list(jp_gnss_rtk_corrections_t* corrections)
     return list;
 }
 
-static PyObject* GnssHat_rtk_get_full_corrections(GnssHat* self,
-    PyObject* args)
+static PyObject* GnssHat_rtk_get_corrections(GnssHat* self, PyObject* args)
 {
     CHECK_HAT(self);
 
     jp_gnss_rtk_corrections_t* corrections;
 
     HAT_CALL_EXCLUSIVE(self,
-        corrections = jp_gnss_rtk_get_full_corrections(self->hat));
+        corrections = jp_gnss_rtk_get_corrections(self->hat));
 
     return corrections_to_list(corrections);
 }
 
-static PyObject* GnssHat_rtk_get_tiny_corrections(GnssHat* self,
+static PyObject* GnssHat_wait_and_get_fresh_corrections(GnssHat* self,
     PyObject* args)
 {
     CHECK_HAT(self);
+    const int event =
+        GnssHat_wait_for_event(self, JP_GNSS_HAT_EVENT_RTK_CORRECTIONS);
+    if (event < 0)
+        return NULL;
+    if (event == 0)
+        Py_RETURN_NONE;
 
     jp_gnss_rtk_corrections_t* corrections;
-
-    HAT_CALL_EXCLUSIVE(self,
-        corrections = jp_gnss_rtk_get_tiny_corrections(self->hat));
+    HAT_CALL_NOGIL(self,
+        corrections = jp_gnss_rtk_get_corrections(self->hat));
 
     return corrections_to_list(corrections);
 }
@@ -3976,20 +4007,23 @@ static PyMethodDef GnssHat_methods[] = {
         "(e.g. 'L1 GNSS HAT', 'L1/L5 GNSS RTK HAT')."
     },
     {
-        "rtk_get_full_corrections",
-        (PyCFunction)GnssHat_rtk_get_full_corrections,
+        "rtk_get_corrections",
+        (PyCFunction)GnssHat_rtk_get_corrections,
         METH_NOARGS,
-        "Get full RTK base corrections (M7M). "
+        "Get the newest complete epoch of RTK base corrections: the MSM "
+        "frames of the set chosen by rtk.corrections plus 1005 and 1230. "
         "Returns a list of bytes objects (RTCM3 frames), empty until the "
         "base has data. Raises RuntimeError if the HAT is not an RTK base."
     },
     {
-        "rtk_get_tiny_corrections",
-        (PyCFunction)GnssHat_rtk_get_tiny_corrections,
+        "wait_and_get_fresh_corrections",
+        (PyCFunction)GnssHat_wait_and_get_fresh_corrections,
         METH_NOARGS,
-        "Get tiny RTK base corrections (M4M). "
-        "Returns a list of bytes objects (RTCM3 frames), empty until the "
-        "base has data. Raises RuntimeError if the HAT is not an RTK base."
+        "Block until the RTK base completes the next epoch of corrections. "
+        "Releases the GIL; signal handlers run meanwhile, so Ctrl+C raises "
+        "KeyboardInterrupt. Returns a list of bytes objects (RTCM3 frames), "
+        "or None when the HAT has no RTK or the waits are stopped. Raises "
+        "RuntimeError if the HAT is not an RTK base."
     },
     {
         "rtk_get_rtcm3_frame",
@@ -6010,6 +6044,12 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
     MAKE_ENUM("RtkMode",
         {"BASE",  JP_GNSS_RTK_MODE_BASE},
         {"ROVER", JP_GNSS_RTK_MODE_ROVER}
+    );
+
+    /* ── RtkCorrections ─────────────────────────────────────────────── */
+    MAKE_ENUM("RtkCorrections",
+        {"FULL", JP_GNSS_RTK_CORRECTIONS_FULL},
+        {"TINY", JP_GNSS_RTK_CORRECTIONS_TINY}
     );
 
     /* ── BaseMode ───────────────────────────────────────────────────── */

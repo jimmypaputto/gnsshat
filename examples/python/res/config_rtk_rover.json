@@ -12,6 +12,7 @@
     },
     "geofencing": null,
     "rtk": {
-        "mode": "ROVER"
+        "mode": "ROVER",
+        "corrections": "FULL"
     }
 }

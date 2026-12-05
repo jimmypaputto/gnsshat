@@ -360,7 +360,8 @@ void StartupBase::baseConfig2Registers(const BaseConfig& baseConfig)
 }
 
 void StartupBase::constellationRtkCorrections2Registers(
-    std::optional<GnssConfig::Constellations> constellations)
+    std::optional<GnssConfig::Constellations> constellations,
+    ERtkCorrections corrections)
 {
     using namespace UbxCfgKeys;
     auto& ecv = StartupBase::expectedConfigValues_;
@@ -368,16 +369,18 @@ void StartupBase::constellationRtkCorrections2Registers(
     if (constellations == std::nullopt)
         constellations = createDefaultsConstellations(EUbloxModule::F9P);
 
+    const bool full = corrections == ERtkCorrections::Full;
+    const bool tiny = corrections == ERtkCorrections::Tiny;
     const std::vector<std::pair<uint32_t, bool>> rtkCorrectionKeys = {
-        { CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, constellations->gps },
-        { CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, constellations->gps },
-        { CFG_MSGOUT_RTCM_3X_TYPE1084_UART2, constellations->glonass },
-        { CFG_MSGOUT_RTCM_3X_TYPE1087_UART2, constellations->glonass },
+        { CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, constellations->gps && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, constellations->gps && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1084_UART2, constellations->glonass && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1087_UART2, constellations->glonass && full },
         { CFG_MSGOUT_RTCM_3X_TYPE1230_UART2, constellations->glonass },
-        { CFG_MSGOUT_RTCM_3X_TYPE1094_UART2, constellations->galileo },
-        { CFG_MSGOUT_RTCM_3X_TYPE1097_UART2, constellations->galileo },
-        { CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, constellations->beidou },
-        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou }
+        { CFG_MSGOUT_RTCM_3X_TYPE1094_UART2, constellations->galileo && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1097_UART2, constellations->galileo && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, constellations->beidou && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou && full }
     };
 
     for (const auto& [key, enabled] : rtkCorrectionKeys)
@@ -1338,7 +1341,8 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
     }
 
     baseConfig2Registers(config.rtk->base.value());
-    constellationRtkCorrections2Registers(config.constellations);
+    constellationRtkCorrections2Registers(config.constellations,
+        config.rtk->corrections);
 }
 
 bool F9PStartup::execute()

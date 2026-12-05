@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   UBX-NAV-PVT, coarser than an RTK fix. The library now enables
   UBX-NAV-HPPOSLLH and takes latitude, longitude, altitudes and accuracies
   from it, so `altitude` and `altitudeMSL` are `double` in C++ and C
+- An RTK base sent the MSM4 and the MSM7 messages together, twice the data a
+  rover needs. `RtkConfig::corrections` picks one set, `ERtkCorrections::Full`
+  (MSM7, default) or `Tiny` (MSM4), sent with 1005 and 1230; C, Python and
+  `gnsshat-rtk-base` take it as `corrections`
+- Base corrections were the newest frame of each message type, so a read
+  could mix two epochs and a polling loop could repeat or skip one. Frames now
+  form whole epochs by the MSM multiple message bit, and
+  `waitAndGetFreshCorrections()` (C and Python alike) waits for the next one
 
 ### Changed
 - `start()` rejects a measurement rate above the limit that the u-blox data
@@ -41,6 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `visibleSatellites` (C and Python `visible_satellites`) held the number of
   satellites used in the navigation solution, not of the visible ones. It is
   now `satellitesUsedInFix` (`satellites_used_in_fix`)
+
+### Removed
+- `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
+  counterparts, each returned one set while the base sent both. They are
+  replaced by `getCorrections()` (C `jp_gnss_rtk_get_corrections()`, Python
+  `rtk_get_corrections()`), which returns the newest whole epoch
 
 ### Fixed
 - `navigation()` called while an epoch was arriving could return the new

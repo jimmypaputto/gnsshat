@@ -129,6 +129,9 @@ static_assert(static_cast<int>(EBootType::SystemReset)    == JP_GNSS_BOOT_TYPE_S
 static_assert(static_cast<int>(ERtkMode::Base) == JP_GNSS_RTK_MODE_BASE);
 static_assert(static_cast<int>(ERtkMode::Rover) == JP_GNSS_RTK_MODE_ROVER);
 
+static_assert(static_cast<int>(ERtkCorrections::Full) == JP_GNSS_RTK_CORRECTIONS_FULL);
+static_assert(static_cast<int>(ERtkCorrections::Tiny) == JP_GNSS_RTK_CORRECTIONS_TINY);
+
 static_assert(static_cast<int>(ETimeMarkMode::Single) == JP_GNSS_TIME_MARK_MODE_SINGLE);
 static_assert(static_cast<int>(ETimeMarkMode::Running) == JP_GNSS_TIME_MARK_MODE_RUNNING);
 
@@ -356,6 +359,7 @@ std::optional<RtkConfig> convert_rtk_config(
 {
     RtkConfig rtk;
     rtk.mode = static_cast<ERtkMode>(c_rtk.mode);
+    rtk.corrections = static_cast<ERtkCorrections>(c_rtk.corrections);
 
     if (c_rtk.has_base_config)
     {
@@ -999,6 +1003,7 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config)
     config->has_geofencing = false;
     config->has_rtk = false;
     std::memset(&config->rtk, 0, sizeof(config->rtk));
+    config->rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
     config->has_timing = false;
     std::memset(&config->timing, 0, sizeof(config->timing));
     config->has_navigation_filters = false;
@@ -1031,6 +1036,7 @@ jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     const auto hatEvent =
         event == JP_GNSS_HAT_EVENT_NAVIGATION ? EHatEvent::Navigation
         : event == JP_GNSS_HAT_EVENT_TIME_MARK ? EHatEvent::TimeMark
+        : event == JP_GNSS_HAT_EVENT_RTK_CORRECTIONS ? EHatEvent::RtkCorrections
         : EHatEvent::Timepulse;
     switch (hat->instance->waitForEvent(
         hatEvent, std::chrono::milliseconds(timeout_ms)))
@@ -1103,24 +1109,26 @@ static jp_gnss_rtk_corrections_t* toCCorrections(
     return result;
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_full_corrections(
-    jp_gnss_hat_t* hat)
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_corrections(jp_gnss_hat_t* hat)
 {
     IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
-    return toCCorrections(base->getFullCorrections());
+    return toCCorrections(base->getCorrections());
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_tiny_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_hat_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat)
 {
-    IBase* base = rtkBase(hat);
-    if (!base)
+    if (!hat || !hat->instance)
         return nullptr;
 
-    return toCCorrections(base->getTinyCorrections());
+    const auto fresh = hat->instance->waitAndGetFreshCorrections();
+    if (!fresh)
+        return nullptr;
+
+    return toCCorrections(*fresh);
 }
 
 jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,

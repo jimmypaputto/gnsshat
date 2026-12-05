@@ -646,7 +646,7 @@ def _caster_feed_thread():
             continue
 
         try:
-            frames = hat.rtk_get_full_corrections()
+            frames = hat.rtk_get_corrections()
             if frames:
                 caster.feed(frames)
                 # Update caster position from latest navigation
@@ -914,7 +914,7 @@ def _server_feed_thread():
             time.sleep(1)
             continue
         try:
-            frames = hat.rtk_get_full_corrections()
+            frames = hat.rtk_get_corrections()
             if frames:
                 server.feed(frames)
         except Exception as e:

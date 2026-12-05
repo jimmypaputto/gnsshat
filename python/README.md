@@ -96,7 +96,9 @@ config = {
             #     'lla': {'latitude_deg': 52.2, 'longitude_deg': 21.0, 'height_m': 120.0},
             #     'position_accuracy_m': 0.01
             # }
-        }
+        },
+        # RTCM3 set a base sends: FULL (MSM7, default when omitted) or TINY (MSM4)
+        'corrections': gnsshat.RtkCorrections.FULL
     },
 
     # Timing (TIME HAT only) — None or omit to disable
@@ -167,9 +169,9 @@ The highest measurement rate depends on the HAT and the constellations, see
 | `stop_forward_for_gpsd()` | Stop NMEA forwarding. |
 | `join_forward_for_gpsd()` | Block until forwarding is stopped by `stop_forward_for_gpsd()`, `shutdown()`, or `close()`. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. |
 | `get_gpsd_device_path()` | Get the virtual TTY path (e.g. `/dev/pts/3`). Returns `None` if not active. |
-| `rtk_get_full_corrections()` | Get full RTCM3 correction frames from RTK base. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `rtk_get_tiny_corrections()` | Get compact RTCM3 correction frames from RTK base. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `rtk_get_rtcm3_frame(msg_id)` | Get a specific RTCM3 frame by message ID. Returns `bytes`. |
+| `rtk_get_corrections()` | Get the newest complete epoch of RTCM3 corrections from the RTK base: the MSM frames of the set chosen by `rtk['corrections']` plus 1005 and 1230. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
+| `wait_and_get_fresh_corrections()` | Block until the RTK base completes the next epoch of corrections. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `list[bytes]`, or `None` when the HAT has no RTK or the waits are stopped. Raises `RuntimeError` if the HAT is not an RTK base. |
+| `rtk_get_rtcm3_frame(msg_id)` | Get the newest RTCM3 frame of one message ID. Returns `bytes`. |
 | `rtk_apply_corrections(frames)` | Send RTCM3 correction frames to RTK rover. Takes `list[bytes]`. |
 | `get_time_mark()` | Get current time mark data (non-blocking). Returns `TimeMark` or `None`. |
 | `wait_and_get_fresh_time_mark()` | Block until new time mark event arrives. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `None` when the HAT has no time mark input or the waits are stopped. |
@@ -420,7 +422,7 @@ Returned by `get_mon_ver()`, from UBX-MON-VER.
 
 The module has its own NTRIP v2.0 implementation; these classes do not need a
 HAT. RTCM3 frames are passed as `list[bytes]`, the same type that
-`rtk_get_*_corrections()` returns and `rtk_apply_corrections()` takes. All
+`rtk_get_corrections()` returns and `rtk_apply_corrections()` takes. All
 three classes support `with`: leaving the block stops or disconnects and
 destroys the object, after which its methods raise `RuntimeError`. See
 [examples/python](../examples/python) for complete base, rover and server
@@ -492,6 +494,7 @@ All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
 | `AntennaStatus` | `INIT`, `DONT_KNOW`, `OK`, `SHORT`, `OPEN` |
 | `AntennaPower` | `OFF`, `ON`, `DONT_KNOW` |
 | `RtkMode` | `BASE`, `ROVER` |
+| `RtkCorrections` | `FULL`, `TINY` |
 | `BaseMode` | `SURVEY_IN`, `FIXED_POSITION` |
 | `FixedPositionType` | `ECEF`, `LLA` |
 | `GnssId` | `GPS`, `SBAS`, `GALILEO`, `BEIDOU`, `IMES`, `QZSS`, `GLONASS` |

@@ -5,8 +5,6 @@
 #include "RTK.hpp"
 #include "RtkFactory.hpp"
 
-#include <array>
-
 
 namespace JimmyPaputto
 {
@@ -17,17 +15,10 @@ public:
     explicit Base(const Rtcm3Store& rtcm3Store);
     ~Base() override = default;
 
-    std::vector<std::vector<uint8_t>> getFullCorrections() override;
-    std::vector<std::vector<uint8_t>> getTinyCorrections() override;
+    std::vector<std::vector<uint8_t>> getCorrections() override;
     std::vector<uint8_t> getRtcm3Frame(const uint16_t id) override;
 
 private:
-    const std::array<uint16_t, 6> tinyCorrectionIds = {
-        1005, 1074, 1084, 1094, 1124, 1230
-    };
-    const std::array<uint16_t, 6> fullCorrectionIds = {
-        1005, 1077, 1087, 1097, 1127, 1230
-    };
     const Rtcm3Store& rtcm3Store_;
 };
 
@@ -68,14 +59,9 @@ Base::Base(const Rtcm3Store& rtcm3Store)
 {
 }
 
-std::vector<std::vector<uint8_t>> Base::getFullCorrections()
+std::vector<std::vector<uint8_t>> Base::getCorrections()
 {
-    return rtcm3Store_.getFrames(fullCorrectionIds);
-}
-
-std::vector<std::vector<uint8_t>> Base::getTinyCorrections()
-{
-    return rtcm3Store_.getFrames(tinyCorrectionIds);
+    return rtcm3Store_.corrections();
 }
 
 std::vector<uint8_t> Base::getRtcm3Frame(const uint16_t id)

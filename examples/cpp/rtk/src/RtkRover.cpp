@@ -39,7 +39,8 @@ GnssConfig createConfig()
         },
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
-            .mode = ERtkMode::Rover
+            .mode = ERtkMode::Rover,
+            .corrections = ERtkCorrections::Full
         }
     };
 }

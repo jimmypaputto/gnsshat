@@ -41,6 +41,7 @@ jp_gnss_gnss_config_t create_config()
     config.has_rtk = true;
     config.rtk.mode = JP_GNSS_RTK_MODE_ROVER;
     config.rtk.has_base_config = false;
+    config.rtk.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }

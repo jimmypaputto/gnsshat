@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 
@@ -51,6 +52,11 @@ public:
     {
         return std::nullopt;
     }
+    std::optional<std::vector<std::vector<uint8_t>>>
+        waitAndGetFreshCorrections(std::stop_token) override
+    {
+        return std::nullopt;
+    }
     SystemHealth systemHealth() const override { return {}; }
     std::string swVersion() const override { return {}; }
     std::string hwVersion() const override { return {}; }
@@ -70,9 +76,25 @@ private:
 
 TEST(CApi, CorrectionsWithoutHatAreNull)
 {
-    EXPECT_EQ(jp_gnss_rtk_get_full_corrections(nullptr), nullptr);
-    EXPECT_EQ(jp_gnss_rtk_get_tiny_corrections(nullptr), nullptr);
+    EXPECT_EQ(jp_gnss_rtk_get_corrections(nullptr), nullptr);
+    EXPECT_EQ(jp_gnss_hat_wait_and_get_fresh_corrections(nullptr), nullptr);
     jp_gnss_rtk_corrections_free(nullptr);
+}
+
+TEST(CApi, ConfigInitSendsFullCorrections)
+{
+    jp_gnss_gnss_config_t config;
+    std::memset(&config, 0xFF, sizeof(config));
+    jp_gnss_gnss_config_init(&config);
+
+    EXPECT_EQ(config.rtk.corrections, JP_GNSS_RTK_CORRECTIONS_FULL);
+}
+
+TEST(CApi, CorrectionsDefaultToFullInCpp)
+{
+    EXPECT_EQ(RtkConfig().corrections, ERtkCorrections::Full);
+    EXPECT_EQ(RtkConfig{ .mode = ERtkMode::Base }.corrections,
+        ERtkCorrections::Full);
 }
 
 TEST(CApi, ConfigInitLeavesTimepulseInactive)

@@ -417,7 +417,8 @@ TEST(RunAllocations, ParserCarriesFramesAcrossReadsWithoutAllocating)
 // the same type growing between epochs as more satellites come into view.
 TEST(RunAllocations, Rtcm3BaseStoresGrowingFramesInPlace)
 {
-    Rtcm3Store store;
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
     Rtcm3Parser parser(store);
     std::vector<uint8_t> unfinished;
     unfinished.reserve(Rtcm3Store::maxFrameSize);
@@ -458,7 +459,8 @@ TEST(RunAllocations, Rtcm3BaseStoresGrowingFramesInPlace)
 
 TEST(RunAllocations, Rtcm3RoverTakesBatchesWithoutCopying)
 {
-    Rtcm3Store store;
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
     std::stop_source stop;
     std::vector<std::vector<uint8_t>> frames;
 

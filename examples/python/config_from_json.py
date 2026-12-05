@@ -16,6 +16,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _ENUM_KEYS: Dict[str, Any] = {
     'dynamic_model':  gnsshat.DynamicModel,
     'mode':           gnsshat.RtkMode,
+    'corrections':    gnsshat.RtkCorrections,
     'base_mode':      gnsshat.BaseMode,
     'position_type':  gnsshat.FixedPositionType,
     'polarity':       gnsshat.TimepulsePolarity,
@@ -155,7 +156,10 @@ def print_config_summary(config: Dict[str, Any]) -> None:
     rtk = config.get('rtk')
     if rtk:
         mode = _enum_name(gnsshat.RtkMode, rtk.get('mode'))
-        print(f"  RTK: {mode}")
+        corrections = _enum_name(gnsshat.RtkCorrections,
+                                 rtk.get('corrections',
+                                         gnsshat.RtkCorrections.FULL))
+        print(f"  RTK: {mode}, corrections: {corrections}")
         base = rtk.get('base')
         if base:
             _print_base_config(base, prefix='RTK Base')

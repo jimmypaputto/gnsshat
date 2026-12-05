@@ -333,6 +333,7 @@ install(
         src/ublox/EFixQuality.hpp
         src/ublox/EFixStatus.hpp
         src/ublox/EFixType.hpp
+        src/ublox/ERtkCorrections.hpp
         src/ublox/ERtkMode.hpp
         src/ublox/Geofence.hpp
         src/ublox/Geofencing.hpp
