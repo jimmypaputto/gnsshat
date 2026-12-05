@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The RTK HAT opened `/dev/ttyAMA0` also without RTK, and a UART that failed
   to open or set up left the library running without it. The UART is now
   opened only with an RTK configuration, and an error there ends the process
-  as one on SPI does
+  with `std::terminate()`
 - The virtual serial port for gpsd was open to every local user, who could
   feed false NMEA to gpsd and chrony. It now belongs to root and the `dialout`
   group with mode 0660, or 0600 where there is no `dialout` group

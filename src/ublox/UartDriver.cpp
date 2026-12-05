@@ -5,7 +5,7 @@
 #include "ublox/UartDriver.hpp"
 
 #include <cstdio>
-#include <cstdlib>
+#include <exception>
 #include <cstring>
 
 #include <fcntl.h>
@@ -94,7 +94,7 @@ void UartDriver::init(const uint32_t baudrate)
         fprintf(stderr, "[UART] Failed to open UART device %s\r\n",
             uartDevice_);
         perror("open");
-        exit(EXIT_FAILURE);
+        std::terminate();
     }
 
     struct termios tty;
@@ -104,7 +104,7 @@ void UartDriver::init(const uint32_t baudrate)
     {
         fprintf(stderr, "[UART] Failed to get terminal attributes\r\n");
         perror("tcgetattr");
-        exit(EXIT_FAILURE);
+        std::terminate();
     }
 
     speed_t speed;
@@ -117,7 +117,7 @@ void UartDriver::init(const uint32_t baudrate)
         case 115200U: speed = B115200; break;
         default:
             fprintf(stderr, "[UART] Unsupported baud rate: %u\r\n", baudrate);
-            exit(EXIT_FAILURE);
+            std::terminate();
     }
 
     cfsetispeed(&tty, speed);
@@ -151,7 +151,7 @@ void UartDriver::init(const uint32_t baudrate)
     {
         fprintf(stderr, "[UART] Failed to set terminal attributes\r\n");
         perror("tcsetattr");
-        exit(EXIT_FAILURE);
+        std::terminate();
     }
 
     // Flush any existing data
@@ -186,7 +186,7 @@ void UartDriver::transmit(std::span<const uint8_t> txBuff)
         {
             fprintf(stderr, "[UART] Failed to write to %s\r\n", uartDevice_);
             perror("write");
-            exit(EXIT_FAILURE);
+            std::terminate();
         }
 
         waitUntilWritable(txBuff.size());
@@ -209,12 +209,12 @@ void UartDriver::waitUntilWritable(const size_t pendingBytes) const
     {
         fprintf(stderr, "[UART] %s not writable for %d ms\r\n",
             uartDevice_, timeoutMs);
-        exit(EXIT_FAILURE);
+        std::terminate();
     }
 
     fprintf(stderr, "[UART] Failed to wait for %s\r\n", uartDevice_);
     perror("poll");
-    exit(EXIT_FAILURE);
+    std::terminate();
 }
 
 void UartDriver::initEpoll()
@@ -224,7 +224,7 @@ void UartDriver::initEpoll()
     {
         fprintf(stderr, "[UART] Failed to create epoll instance\r\n");
         perror("epoll_create1");
-        exit(EXIT_FAILURE);
+        std::terminate();
     }
 
     struct epoll_event event;
@@ -235,7 +235,7 @@ void UartDriver::initEpoll()
     {
         fprintf(stderr, "[UART] Failed to add UART fd to epoll\r\n");
         perror("epoll_ctl");
-        exit(EXIT_FAILURE);
+        std::terminate();
     }
 }
 
