@@ -39,16 +39,18 @@ public:
     std::string getDevicePath() const { return devicePath_; }
     bool isRunning() const;
 
-private:
-    void forwardingThread(const NavigationStore& navigationStore,
-        Notifier& navigationNotifier, std::stop_token stoken);
     std::string generateNmeaGGA(const Navigation& navigation);
     std::string generateNmeaRMC(const Navigation& navigation);
     std::string generateNmeaGSA(const Navigation& navigation);
     std::string generateNmeaGSV(const Navigation& navigation);
     std::string generateNmeaGST(const Navigation& navigation);
     std::string generateNmeaZDA(const Navigation& navigation);
+
+private:
+    void forwardingThread(const NavigationStore& navigationStore,
+        Notifier& navigationNotifier, std::stop_token stoken);
     std::string calculateNmeaChecksum(const std::string& sentence);
+    std::string formatPosition(const PositionVelocityTime& pvt);
     std::string formatLatitude(const double lat);
     std::string formatLongitude(const double lon);
 

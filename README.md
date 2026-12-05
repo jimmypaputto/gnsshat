@@ -538,7 +538,7 @@ The u-blox module outputs a configurable pulse signal on GPIO 5. Use `enableTime
 
 ### GPSD Integration
 
-The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. Like a serial port, the TTY belongs to root and the `dialout` group with mode 0660 (0600 where there is no `dialout` group), so gpsd reads it as a member of `dialout`. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
+The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. Like a serial port, the TTY belongs to root and the `dialout` group with mode 0660 (0600 where there is no `dialout` group), so gpsd reads it as a member of `dialout`. As in the receiver's own NMEA, uncertain data is left out: until the fix GGA and RMC have empty position, altitude, speed and course fields (GGA quality 0), and the time and date fields stay empty until `utc.valid` and `date.valid`. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
 
 **USB shortcut (L1 HAT & RTK HAT):** The L1 GNSS HAT and L1/L5 RTK HAT have an exposed USB port connected directly to the u-blox module. Plug a USB cable from the HAT to the Raspberry Pi and the module appears as `/dev/ttyACM0` - gpsd can read it directly without the bridge daemon or the library. This is the simplest way to get gpsd running on these two HATs.
 

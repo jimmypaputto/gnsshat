@@ -1,0 +1,103 @@
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+#include "ublox/NmeaForwarder.hpp"
+
+
+using namespace JimmyPaputto;
+
+namespace
+{
+
+std::string sentenceWithChecksum(const std::string& body)
+{
+    uint8_t checksum = 0;
+    for (const char c : body)
+        checksum ^= static_cast<uint8_t>(c);
+
+    char hex[3];
+    std::snprintf(hex, sizeof(hex), "%02X", checksum);
+    return "$" + body + "*" + hex + "\r\n";
+}
+
+Navigation navigationWithFix()
+{
+    Navigation navigation = Navigation();
+    navigation.pvt.fixStatus = EFixStatus::Active;
+    navigation.pvt.fixQuality = EFixQuality::GpsFix2D3D;
+    navigation.pvt.utc = { .hh = 12, .mm = 0, .ss = 4, .nano = 0,
+        .valid = true, .accuracy = 20 };
+    navigation.pvt.date = { .day = 2, .month = 12, .year = 2026,
+        .valid = true };
+    navigation.pvt.latitude = 52.229666667;
+    navigation.pvt.longitude = 21.0122;
+    navigation.pvt.altitude = 143.9;
+    navigation.pvt.altitudeMSL = 110.5;
+    navigation.pvt.speedOverGround = 0.1f;
+    navigation.pvt.heading = 123.4f;
+    navigation.pvt.satellitesUsedInFix = 12;
+    navigation.dop.horizontal = 0.8f;
+    return navigation;
+}
+
+Navigation navigationWithoutFix()
+{
+    Navigation navigation = navigationWithFix();
+    navigation.pvt.fixStatus = EFixStatus::Void;
+    navigation.pvt.satellitesUsedInFix = 3;
+    navigation.dop.horizontal = 25.5f;
+    return navigation;
+}
+
+}  // namespace
+
+
+TEST(NmeaForwarder, GgaWithFixCarriesPositionAndAltitude)
+{
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaGGA(navigationWithFix()),
+        sentenceWithChecksum("GNGGA,120004.00,5213.78000,N,02100.73200,E,"
+            "1,12,0.8,110.5,M,33.4,M,,"));
+}
+
+TEST(NmeaForwarder, GgaWithoutFixHasEmptyPositionAndQualityZero)
+{
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaGGA(navigationWithoutFix()),
+        sentenceWithChecksum("GNGGA,120004.00,,,,,0,3,25.5,,,,,,"));
+}
+
+TEST(NmeaForwarder, RmcWithFixCarriesPositionSpeedAndCourse)
+{
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithFix()),
+        sentenceWithChecksum("GNRMC,120004.00,A,5213.78000,N,02100.73200,E,"
+            "0.2,123.4,021226,,,"));
+}
+
+TEST(NmeaForwarder, RmcWithoutFixHasEmptyPositionSpeedAndCourse)
+{
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithoutFix()),
+        sentenceWithChecksum("GNRMC,120004.00,V,,,,,,,021226,,,"));
+}
+
+TEST(NmeaForwarder, WithoutFixAndTimeOnlyTheStatusIsLeft)
+{
+    Navigation navigation = navigationWithoutFix();
+    navigation.pvt.utc.valid = false;
+    navigation.pvt.date.valid = false;
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigation),
+        sentenceWithChecksum("GNRMC,,V,,,,,,,,,,"));
+    EXPECT_EQ(forwarder.generateNmeaGGA(navigation),
+        sentenceWithChecksum("GNGGA,,,,,,0,3,25.5,,,,,,"));
+}

@@ -56,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The virtual serial port for gpsd was open to every local user, who could
   feed false NMEA to gpsd and chrony. It now belongs to root and the `dialout`
   group with mode 0660, or 0600 where there is no `dialout` group
+- NMEA for gpsd had a position, altitude, speed and course without a fix, and
+  after a cold start a time and date that could still be wrong. GGA and RMC
+  now leave those fields empty until the fix, as the receiver's own NMEA does,
+  and time and date wait for the stricter `utc.valid` and `date.valid`
 - `start()` logged every configuration key that differed from the receiver as
   a value mismatch, which looked like an error on a module's first
   configuration. These lines are gone; a failed verification is still logged
