@@ -34,7 +34,7 @@ def wait_for_fix(gnss_hat, timeout_seconds=600):
         if nav is None:
             return False
 
-        if gnsshat.FixStatus(nav.pvt.fix_status) == gnsshat.FixStatus.ACTIVE:
+        if nav.pvt.fix_status == gnsshat.FixStatus.ACTIVE:
             return True
 
     return False

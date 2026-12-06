@@ -48,6 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `IBase` could not be used through a `const` pointer, although reading the
   corrections does not change the base. `getCorrections()`,
   `waitAndGetFreshCorrections()` and `getRtcm3Frame()` are now `const`
+- The enum fields of the Python navigation data, `TimeMark` and `SystemHealth`
+  were plain integers, so their name needed a call such as
+  `gnsshat.FixType(nav.pvt.fix_type).name`. They now return members of the
+  matching `IntEnum` (`nav.pvt.fix_type.name`), which still compare equal to
+  integers
 - The C and Python RTK calls were made on the HAT, while C++ has them on
   `rtk()->base()` and `rtk()->rover()`. C names now carry the part
   (`jp_gnss_rtk_base_*`, `jp_gnss_rtk_rover_apply_corrections()`, checked with

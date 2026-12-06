@@ -311,10 +311,10 @@ fields instead.
 | `horizontal_accuracy` | `float` | Meters |
 | `vertical_accuracy` | `float` | Meters |
 | `satellites_used_in_fix` | `int` | Number of satellites used in the navigation solution |
-| `fix_quality` | `int` | `FixQuality` enum value |
-| `fix_status` | `int` | `FixStatus` enum value |
-| `fix_type` | `int` | `FixType` enum value |
-| `last_correction_age` | `int` | `CorrectionAge` enum value: age of the last correction; `NOT_AVAILABLE` without corrections |
+| `fix_quality` | `FixQuality` | Fix quality |
+| `fix_status` | `FixStatus` | Fix status |
+| `fix_type` | `FixType` | Fix type |
+| `last_correction_age` | `CorrectionAge` | Age of the last correction; `NOT_AVAILABLE` without corrections |
 | `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.accuracy` (ns) |
 | `date` | `Date` | `.day`, `.month`, `.year`, `.valid` |
 
@@ -341,10 +341,10 @@ start the date can be wrong while `date.valid` is `False`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | `int` | Index of the RF block in UBX-MON-RF (0 or 1), not the band |
-| `gnss_band` | `int` | `RfBand` enum value — the band this RF block receives |
-| `jamming_state` | `int` | `JammingState` enum value |
-| `antenna_status` | `int` | `AntennaStatus` enum value |
-| `antenna_power` | `int` | `AntennaPower` enum value |
+| `gnss_band` | `RfBand` | The band this RF block receives |
+| `jamming_state` | `JammingState` | Jamming state |
+| `antenna_status` | `AntennaStatus` | Antenna status |
+| `antenna_power` | `AntennaPower` | Antenna power |
 | `post_status` | `int` | POST status word |
 | `noise_per_ms` | `int` | Noise level |
 | `agc_monitor` | `float` | AGC monitor percentage |
@@ -352,8 +352,7 @@ start the date can be wrong while `date.valid` is `False`.
 | `ofs_i`, `mag_i` | `int` | I-channel offset and magnitude (I/Q imbalance) |
 | `ofs_q`, `mag_q` | `int` | Q-channel offset and magnitude (I/Q imbalance) |
 
-Use `gnsshat.RfBand(rf.gnss_band)` for the band; `RfBand(rf.id)` gives a wrong
-result.
+`rf.gnss_band` is the band; `rf.id` is the index of the RF block, not a band.
 
 ### RfBlockSpectrumData
 
@@ -372,12 +371,12 @@ Spectrum of one RF block from UBX-MON-SPAN, in `Navigation.rf_blocks_spectrum`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `gnss_id` | `int` | `GnssId` enum value |
+| `gnss_id` | `GnssId` | GNSS of the satellite |
 | `sv_id` | `int` | Satellite vehicle ID |
 | `cno` | `int` | Carrier-to-noise ratio (dBHz) |
 | `elevation` | `int` | Degrees (-90 to 90) |
 | `azimuth` | `int` | Degrees (0 to 360) |
-| `quality` | `int` | `SvQuality` enum value |
+| `quality` | `SvQuality` | Signal quality |
 | `used_in_fix` | `bool` | Whether satellite is used in fix |
 | `healthy` | `bool` | Satellite health flag |
 
@@ -386,7 +385,7 @@ Spectrum of one RF block from UBX-MON-SPAN, in `Navigation.rf_blocks_spectrum`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `cfg` | `GeofencingCfg` | `.confidence_level`, `.geofences` (list of `Geofence`) |
-| `nav` | `GeofencingNav` | `.status`, `.number_of_geofences`, `.combined_state`, `.geofences` (list of status ints) |
+| `nav` | `GeofencingNav` | `.status` (`GeofencingStatus`), `.number_of_geofences`, `.combined_state` and `.geofences` (`GeofenceStatus`) |
 
 ### TimeMark
 
@@ -395,9 +394,9 @@ Returned by `get_time_mark()` and `wait_and_get_fresh_time_mark()`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `channel` | `int` | Time mark channel |
-| `mode` | `int` | `TimeMarkMode` enum value |
-| `run` | `int` | `TimeMarkRun` enum value |
-| `time_base` | `int` | `TimeMarkTimeBase` enum value |
+| `mode` | `TimeMarkMode` | Single or running time marks |
+| `run` | `TimeMarkRun` | Armed or stopped |
+| `time_base` | `TimeMarkTimeBase` | Time base of the time mark |
 | `new_rising_edge` | `bool` | New rising edge detected |
 | `new_falling_edge` | `bool` | New falling edge detected |
 | `utc_available` | `bool` | UTC available |
@@ -419,7 +418,7 @@ Returned by `get_system_health()`, from UBX-MON-SYS.
 |-------|------|-------------|
 | `valid` | `bool` | `True` once a MON-SYS frame has been received |
 | `msg_version` | `int` | Message version |
-| `boot_type` | `int` | `BootType` enum value — cause of the last receiver start |
+| `boot_type` | `BootType` | Cause of the last receiver start |
 | `cpu_load`, `cpu_load_max` | `int` | Current and peak CPU load (%) |
 | `mem_usage`, `mem_usage_max` | `int` | Current and peak memory usage (%) |
 | `io_usage`, `io_usage_max` | `int` | Current and peak I/O usage (%) |
@@ -498,6 +497,10 @@ with (
 ## Enums
 
 All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
+The enum fields of the navigation data, `TimeMark` and `SystemHealth` hold
+members of these enums, so `nav.pvt.fix_type.name` gives the name and the
+fields still compare equal to plain integers. A value the enum does not know
+comes as a plain `int`.
 
 | Enum | Members |
 |------|---------|

@@ -139,7 +139,7 @@ typedef struct
     uint8_t mag_i;
     short ofs_q;  /* T_BYTE is unsigned on ARM */
     uint8_t mag_q;
-    uint8_t gnss_band;
+    int gnss_band;
 } RfBlock;
 
 typedef struct
@@ -266,6 +266,45 @@ typedef struct
     PyObject* timepulse_config;
     PyObject* geofences;
 } GnssConfig;
+
+static PyObject* FixQualityEnum;
+static PyObject* FixStatusEnum;
+static PyObject* FixTypeEnum;
+static PyObject* CorrectionAgeEnum;
+static PyObject* RfBandEnum;
+static PyObject* JammingStateEnum;
+static PyObject* AntennaStatusEnum;
+static PyObject* AntennaPowerEnum;
+static PyObject* GeofenceStatusEnum;
+static PyObject* GeofencingStatusEnum;
+static PyObject* GnssIdEnum;
+static PyObject* SvQualityEnum;
+static PyObject* TimeMarkModeEnum;
+static PyObject* TimeMarkRunEnum;
+static PyObject* TimeMarkTimeBaseEnum;
+static PyObject* BootTypeEnum;
+
+typedef struct
+{
+    Py_ssize_t offset;
+    PyObject** enum_type;
+} EnumField;
+
+static PyObject* enum_member(PyObject* enum_type, int value)
+{
+    PyObject* member = PyObject_CallFunction(enum_type, "i", value);
+    if (member || !PyErr_ExceptionMatches(PyExc_ValueError))
+        return member;
+
+    PyErr_Clear();
+    return PyLong_FromLong(value);
+}
+
+static PyObject* EnumField_get(PyObject* self, void* closure)
+{
+    const EnumField* field = (const EnumField*)closure;
+    return enum_member(*field->enum_type, *(int*)((char*)self + field->offset));
+}
 
 /* ---- UtcTime ---- */
 
@@ -471,10 +510,7 @@ static PyObject* TimeMark_str(TimeMark* self)
 
 static PyMemberDef TimeMark_members[] = {
     {"channel",              T_UBYTE,     offsetof(TimeMark, channel),              0, "Time mark channel"},
-    {"mode",                 T_INT,       offsetof(TimeMark, mode),                 0, "Mode (use TimeMarkMode IntEnum)"},
-    {"run",                  T_INT,       offsetof(TimeMark, run),                  0, "Run state (use TimeMarkRun IntEnum)"},
     {"new_falling_edge",     T_OBJECT_EX, offsetof(TimeMark, new_falling_edge),     0, "New falling edge detected"},
-    {"time_base",            T_INT,       offsetof(TimeMark, time_base),            0, "Time base (use TimeMarkTimeBase IntEnum)"},
     {"utc_available",        T_OBJECT_EX, offsetof(TimeMark, utc_available),        0, "UTC available"},
     {"time_valid",           T_OBJECT_EX, offsetof(TimeMark, time_valid),           0, "Time valid"},
     {"new_rising_edge",      T_OBJECT_EX, offsetof(TimeMark, new_rising_edge),      0, "New rising edge detected"},
@@ -486,6 +522,26 @@ static PyMemberDef TimeMark_members[] = {
     {"tow_falling_ms",       T_UINT,      offsetof(TimeMark, tow_falling_ms),       0, "TOW of falling edge (ms)"},
     {"tow_sub_falling_ns",   T_UINT,      offsetof(TimeMark, tow_sub_falling_ns),   0, "Sub-millisecond TOW of falling edge (ns)"},
     {"accuracy_estimate_ns", T_UINT,      offsetof(TimeMark, accuracy_estimate_ns), 0, "Accuracy estimate (ns)"},
+    {NULL}
+};
+
+static EnumField TimeMark_mode = {
+    offsetof(TimeMark, mode), &TimeMarkModeEnum
+};
+static EnumField TimeMark_run = {
+    offsetof(TimeMark, run), &TimeMarkRunEnum
+};
+static EnumField TimeMark_time_base = {
+    offsetof(TimeMark, time_base), &TimeMarkTimeBaseEnum
+};
+
+static PyGetSetDef TimeMark_getset[] = {
+    {"mode", EnumField_get, NULL, "Mode (TimeMarkMode)",
+        &TimeMark_mode},
+    {"run", EnumField_get, NULL, "Run state (TimeMarkRun)",
+        &TimeMark_run},
+    {"time_base", EnumField_get, NULL, "Time base (TimeMarkTimeBase)",
+        &TimeMark_time_base},
     {NULL}
 };
 
@@ -501,6 +557,7 @@ static PyTypeObject TimeMarkType = {
     .tp_str = (reprfunc)TimeMark_str,
     .tp_repr = (reprfunc)TimeMark_str,
     .tp_members = TimeMark_members,
+    .tp_getset = TimeMark_getset,
 };
 
 static PyObject* Geofence_new(PyTypeObject* type, PyObject* args,
@@ -583,27 +640,6 @@ static PyMemberDef RfBlock_members[] = {
         "RF band ID"
     },
     {
-        "jamming_state",
-        T_INT,
-        offsetof(RfBlock, jamming_state),
-        0,
-        "Jamming state"
-    },
-    {
-        "antenna_status",
-        T_INT,
-        offsetof(RfBlock, antenna_status),
-        0,
-        "Antenna status"
-    },
-    {
-        "antenna_power",
-        T_INT,
-        offsetof(RfBlock, antenna_power),
-        0,
-        "Antenna power"
-    },
-    {
         "post_status",
         T_UINT,
         offsetof(RfBlock, post_status),
@@ -659,13 +695,31 @@ static PyMemberDef RfBlock_members[] = {
         0,
         "Q magnitude"
     },
-    {
-        "gnss_band",
-        T_UBYTE,
-        offsetof(RfBlock, gnss_band),
-        0,
-        "RF Band"
-    },
+    {NULL}
+};
+
+static EnumField RfBlock_jamming_state = {
+    offsetof(RfBlock, jamming_state), &JammingStateEnum
+};
+static EnumField RfBlock_antenna_status = {
+    offsetof(RfBlock, antenna_status), &AntennaStatusEnum
+};
+static EnumField RfBlock_antenna_power = {
+    offsetof(RfBlock, antenna_power), &AntennaPowerEnum
+};
+static EnumField RfBlock_gnss_band = {
+    offsetof(RfBlock, gnss_band), &RfBandEnum
+};
+
+static PyGetSetDef RfBlock_getset[] = {
+    {"jamming_state", EnumField_get, NULL, "Jamming state (JammingState)",
+        &RfBlock_jamming_state},
+    {"antenna_status", EnumField_get, NULL, "Antenna status (AntennaStatus)",
+        &RfBlock_antenna_status},
+    {"antenna_power", EnumField_get, NULL, "Antenna power (AntennaPower)",
+        &RfBlock_antenna_power},
+    {"gnss_band", EnumField_get, NULL, "Band this RF block receives (RfBand)",
+        &RfBlock_gnss_band},
     {NULL}
 };
 
@@ -686,7 +740,7 @@ static PyObject* RfBlock_str(RfBlock* self)
         "    cw_interference_suppression_level=%.2f\n"
         "    ofs_i=%d  mag_i=%u\n"
         "    ofs_q=%d  mag_q=%u\n"
-        "    gnss_band=%u\n"
+        "    gnss_band=%d\n"
         ")",
         self->id,
         self->jamming_state,
@@ -716,6 +770,7 @@ static PyTypeObject RfBlockType = {
     .tp_str = (reprfunc)RfBlock_str,
     .tp_repr = (reprfunc)RfBlock_str,
     .tp_members = RfBlock_members,
+    .tp_getset = RfBlock_getset,
 };
 
 /* ---- SystemHealth (UBX-MON-SYS) ---- */
@@ -749,8 +804,6 @@ static PyMemberDef SystemHealth_members[] = {
         "True if a MON-SYS frame has been received"},
     {"msg_version",    T_UBYTE,  offsetof(SystemHealth, msg_version),    0,
         "Message version"},
-    {"boot_type",      T_INT,    offsetof(SystemHealth, boot_type),      0,
-        "Boot type (BootType enum)"},
     {"cpu_load",       T_UBYTE,  offsetof(SystemHealth, cpu_load),       0,
         "Current CPU load [%]"},
     {"cpu_load_max",   T_UBYTE,  offsetof(SystemHealth, cpu_load_max),   0,
@@ -773,6 +826,16 @@ static PyMemberDef SystemHealth_members[] = {
         "Error count"},
     {"temperature_c",  T_SHORT,  offsetof(SystemHealth, temperature_c),  0,
         "Internal temperature [\xc2\xb0""C]"},
+    {NULL}
+};
+
+static EnumField SystemHealth_boot_type = {
+    offsetof(SystemHealth, boot_type), &BootTypeEnum
+};
+
+static PyGetSetDef SystemHealth_getset[] = {
+    {"boot_type", EnumField_get, NULL, "Cause of the last receiver start (BootType)",
+        &SystemHealth_boot_type},
     {NULL}
 };
 
@@ -806,6 +869,7 @@ static PyTypeObject SystemHealthType = {
     .tp_str = (reprfunc)SystemHealth_str,
     .tp_repr = (reprfunc)SystemHealth_str,
     .tp_members = SystemHealth_members,
+    .tp_getset = SystemHealth_getset,
 };
 
 /* ---- MonVer (UBX-MON-VER) ---- */
@@ -1030,13 +1094,6 @@ static PyObject* SatelliteInfo_str(SatelliteInfo* self)
 
 static PyMemberDef SatelliteInfo_members[] = {
     {
-        "gnss_id",
-        T_INT,
-        offsetof(SatelliteInfo, gnss_id),
-        0,
-        "GNSS constellation ID (use GnssId IntEnum to interpret)"
-    },
-    {
         "sv_id",
         T_UBYTE,
         offsetof(SatelliteInfo, sv_id),
@@ -1063,13 +1120,6 @@ static PyMemberDef SatelliteInfo_members[] = {
         offsetof(SatelliteInfo, azimuth),
         0,
         "Azimuth in degrees (0..360)"
-    },
-    {
-        "quality",
-        T_INT,
-        offsetof(SatelliteInfo, quality),
-        0,
-        "Signal quality indicator (use SvQuality IntEnum to interpret)"
     },
     {
         "used_in_fix",
@@ -1109,6 +1159,21 @@ static PyMemberDef SatelliteInfo_members[] = {
     {NULL}
 };
 
+static EnumField SatelliteInfo_gnss_id = {
+    offsetof(SatelliteInfo, gnss_id), &GnssIdEnum
+};
+static EnumField SatelliteInfo_quality = {
+    offsetof(SatelliteInfo, quality), &SvQualityEnum
+};
+
+static PyGetSetDef SatelliteInfo_getset[] = {
+    {"gnss_id", EnumField_get, NULL, "GNSS of the satellite (GnssId)",
+        &SatelliteInfo_gnss_id},
+    {"quality", EnumField_get, NULL, "Signal quality (SvQuality)",
+        &SatelliteInfo_quality},
+    {NULL}
+};
+
 static PyTypeObject SatelliteInfoType = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "jimmypaputto.gnsshat.SatelliteInfo",
@@ -1121,6 +1186,7 @@ static PyTypeObject SatelliteInfoType = {
     .tp_str = (reprfunc)SatelliteInfo_str,
     .tp_repr = (reprfunc)SatelliteInfo_str,
     .tp_members = SatelliteInfo_members,
+    .tp_getset = SatelliteInfo_getset,
 };
 
 /* ---- DilutionOverPrecision ---- */
@@ -1320,25 +1386,11 @@ static PyMemberDef GeofencingNav_members[] = {
         "Time of week"
     },
     {
-        "status",
-        T_INT,
-        offsetof(GeofencingNav, status),
-        0,
-        "Geofencing status"
-    },
-    {
         "number_of_geofences",
         T_UBYTE,
         offsetof(GeofencingNav, number_of_geofences),
         0,
         "Number of geofences"
-    },
-    {
-        "combined_state",
-        T_INT,
-        offsetof(GeofencingNav, combined_state),
-        0,
-        "Combined geofence state"
     },
     {
         "geofences",
@@ -1347,6 +1399,21 @@ static PyMemberDef GeofencingNav_members[] = {
         0,
         "Geofence statuses"
     },
+    {NULL}
+};
+
+static EnumField GeofencingNav_status = {
+    offsetof(GeofencingNav, status), &GeofencingStatusEnum
+};
+static EnumField GeofencingNav_combined_state = {
+    offsetof(GeofencingNav, combined_state), &GeofenceStatusEnum
+};
+
+static PyGetSetDef GeofencingNav_getset[] = {
+    {"status", EnumField_get, NULL, "Geofencing status (GeofencingStatus)",
+        &GeofencingNav_status},
+    {"combined_state", EnumField_get, NULL, "Combined geofence state (GeofenceStatus)",
+        &GeofencingNav_combined_state},
     {NULL}
 };
 
@@ -1360,6 +1427,7 @@ static PyTypeObject GeofencingNavType = {
     .tp_new = GeofencingNav_new,
     .tp_dealloc = (destructor)GeofencingNav_dealloc,
     .tp_members = GeofencingNav_members,
+    .tp_getset = GeofencingNav_getset,
 };
 
 static PyObject* Geofencing_new(PyTypeObject* type, PyObject* args,
@@ -1638,34 +1706,6 @@ static PyMemberDef PositionVelocityTime_members[] = {
         "Vertical accuracy in meters"
     },
     {
-        "fix_quality",
-        T_INT,
-        offsetof(PositionVelocityTime, fix_quality),
-        0,
-        "Fix quality (use FixQuality IntEnum to interpret)"
-    },
-    {
-        "fix_status",
-        T_INT,
-        offsetof(PositionVelocityTime, fix_status),
-        0,
-        "Fix status (use FixStatus IntEnum to interpret)"
-    },
-    {
-        "fix_type",
-        T_INT,
-        offsetof(PositionVelocityTime, fix_type),
-        0,
-        "Fix type (use FixType IntEnum to interpret)"
-    },
-    {
-        "last_correction_age",
-        T_INT,
-        offsetof(PositionVelocityTime, last_correction_age),
-        0,
-        "Age of the last correction (use CorrectionAge IntEnum to interpret)"
-    },
-    {
         "utc_time",
         T_OBJECT_EX,
         offsetof(PositionVelocityTime, utc_time),
@@ -1682,6 +1722,31 @@ static PyMemberDef PositionVelocityTime_members[] = {
     {NULL}
 };
 
+static EnumField PositionVelocityTime_fix_quality = {
+    offsetof(PositionVelocityTime, fix_quality), &FixQualityEnum
+};
+static EnumField PositionVelocityTime_fix_status = {
+    offsetof(PositionVelocityTime, fix_status), &FixStatusEnum
+};
+static EnumField PositionVelocityTime_fix_type = {
+    offsetof(PositionVelocityTime, fix_type), &FixTypeEnum
+};
+static EnumField PositionVelocityTime_last_correction_age = {
+    offsetof(PositionVelocityTime, last_correction_age), &CorrectionAgeEnum
+};
+
+static PyGetSetDef PositionVelocityTime_getset[] = {
+    {"fix_quality", EnumField_get, NULL, "Fix quality (FixQuality)",
+        &PositionVelocityTime_fix_quality},
+    {"fix_status", EnumField_get, NULL, "Fix status (FixStatus)",
+        &PositionVelocityTime_fix_status},
+    {"fix_type", EnumField_get, NULL, "Fix type (FixType)",
+        &PositionVelocityTime_fix_type},
+    {"last_correction_age", EnumField_get, NULL, "Age of the last RTK correction (CorrectionAge)",
+        &PositionVelocityTime_last_correction_age},
+    {NULL}
+};
+
 static PyTypeObject PositionVelocityTimeType = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "jimmypaputto.gnsshat.PositionVelocityTime",
@@ -1694,6 +1759,7 @@ static PyTypeObject PositionVelocityTimeType = {
     .tp_str = (reprfunc)PositionVelocityTime_str,
     .tp_repr = (reprfunc)PositionVelocityTime_str,
     .tp_members = PositionVelocityTime_members,
+    .tp_getset = PositionVelocityTime_getset,
 };
 
 static PyObject* Pulse_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
@@ -3290,7 +3356,8 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
 
     for (int i = 0; i < nav->geofencing.nav.number_of_geofences; i++)
     {
-        PyObject* status = PyLong_FromLong(nav->geofencing.nav.geofences_status[i]);
+        PyObject* status = enum_member(GeofenceStatusEnum,
+            nav->geofencing.nav.geofences_status[i]);
         PyList_SetItem(geofence_statuses, i, status);
     }
 
@@ -6264,6 +6331,39 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
 
     #undef MAKE_ENUM
     Py_DECREF(IntEnum);
+
+    FixQualityEnum = PyObject_GetAttrString(m, "FixQuality");
+    if (!FixQualityEnum) { Py_DECREF(m); return NULL; }
+    FixStatusEnum = PyObject_GetAttrString(m, "FixStatus");
+    if (!FixStatusEnum) { Py_DECREF(m); return NULL; }
+    FixTypeEnum = PyObject_GetAttrString(m, "FixType");
+    if (!FixTypeEnum) { Py_DECREF(m); return NULL; }
+    CorrectionAgeEnum = PyObject_GetAttrString(m, "CorrectionAge");
+    if (!CorrectionAgeEnum) { Py_DECREF(m); return NULL; }
+    RfBandEnum = PyObject_GetAttrString(m, "RfBand");
+    if (!RfBandEnum) { Py_DECREF(m); return NULL; }
+    JammingStateEnum = PyObject_GetAttrString(m, "JammingState");
+    if (!JammingStateEnum) { Py_DECREF(m); return NULL; }
+    AntennaStatusEnum = PyObject_GetAttrString(m, "AntennaStatus");
+    if (!AntennaStatusEnum) { Py_DECREF(m); return NULL; }
+    AntennaPowerEnum = PyObject_GetAttrString(m, "AntennaPower");
+    if (!AntennaPowerEnum) { Py_DECREF(m); return NULL; }
+    GeofenceStatusEnum = PyObject_GetAttrString(m, "GeofenceStatus");
+    if (!GeofenceStatusEnum) { Py_DECREF(m); return NULL; }
+    GeofencingStatusEnum = PyObject_GetAttrString(m, "GeofencingStatus");
+    if (!GeofencingStatusEnum) { Py_DECREF(m); return NULL; }
+    GnssIdEnum = PyObject_GetAttrString(m, "GnssId");
+    if (!GnssIdEnum) { Py_DECREF(m); return NULL; }
+    SvQualityEnum = PyObject_GetAttrString(m, "SvQuality");
+    if (!SvQualityEnum) { Py_DECREF(m); return NULL; }
+    TimeMarkModeEnum = PyObject_GetAttrString(m, "TimeMarkMode");
+    if (!TimeMarkModeEnum) { Py_DECREF(m); return NULL; }
+    TimeMarkRunEnum = PyObject_GetAttrString(m, "TimeMarkRun");
+    if (!TimeMarkRunEnum) { Py_DECREF(m); return NULL; }
+    TimeMarkTimeBaseEnum = PyObject_GetAttrString(m, "TimeMarkTimeBase");
+    if (!TimeMarkTimeBaseEnum) { Py_DECREF(m); return NULL; }
+    BootTypeEnum = PyObject_GetAttrString(m, "BootType");
+    if (!BootTypeEnum) { Py_DECREF(m); return NULL; }
 
     /* ── Hardware limits ────────────────────────────────────────────── */
     PyModule_AddIntConstant(m, "MAX_GEOFENCES", UBLOX_MAX_GEOFENCES);

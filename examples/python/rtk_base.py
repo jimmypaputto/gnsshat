@@ -157,12 +157,11 @@ def main():
             caster.start()
 
             while (nav := hat.wait_and_get_fresh_navigation()) is not None:
-                fix_type = gnsshat.FixType(nav.pvt.fix_type)
-                if fix_type == gnsshat.FixType.TIME_ONLY_FIX:
+                if nav.pvt.fix_type == gnsshat.FixType.TIME_ONLY_FIX:
                     print("\nRTK Base ready with TIME_ONLY_FIX")
                     break
 
-                print(f"Fix type: {fix_type.name}, "
+                print(f"Fix type: {nav.pvt.fix_type.name}, "
                       f"waiting for TIME_ONLY_FIX for RTK Base")
 
             rtk_base = hat.rtk.base
