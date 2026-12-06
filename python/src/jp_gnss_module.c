@@ -1896,27 +1896,6 @@ static bool validate_base_config_dict(PyObject* base_dict, const char* prefix)
         return false;
     }
 
-    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
-    if (corrections && !PyLong_Check(corrections))
-    {
-        PyErr_Format(PyExc_TypeError,
-            "%s.corrections must be an integer (RtkCorrections)", prefix);
-        return false;
-    }
-
-    if (corrections)
-    {
-        int corrections_val = (int)PyLong_AsLong(corrections);
-        if (corrections_val != JP_GNSS_RTK_CORRECTIONS_FULL &&
-            corrections_val != JP_GNSS_RTK_CORRECTIONS_TINY)
-        {
-            PyErr_Format(PyExc_ValueError,
-                "%s.corrections must be RtkCorrections.FULL or "
-                "RtkCorrections.TINY", prefix);
-            return false;
-        }
-    }
-
     if (base_mode_val == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
         PyObject* si_dict = PyDict_GetItemString(base_dict,
@@ -2048,6 +2027,35 @@ static bool validate_base_config_dict(PyObject* base_dict, const char* prefix)
                 "a number");
             return false;
         }
+    }
+
+    return true;
+}
+
+static bool validate_rtk_base_config_dict(PyObject* base_dict)
+{
+    if (!validate_base_config_dict(base_dict, "rtk.base"))
+        return false;
+
+    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
+    if (!corrections)
+        return true;
+
+    if (!PyLong_Check(corrections))
+    {
+        PyErr_SetString(PyExc_TypeError,
+            "rtk.base.corrections must be an integer (RtkCorrections)");
+        return false;
+    }
+
+    int corrections_val = (int)PyLong_AsLong(corrections);
+    if (corrections_val != JP_GNSS_RTK_CORRECTIONS_FULL &&
+        corrections_val != JP_GNSS_RTK_CORRECTIONS_TINY)
+    {
+        PyErr_SetString(PyExc_ValueError,
+            "rtk.base.corrections must be RtkCorrections.FULL or "
+            "RtkCorrections.TINY");
+        return false;
     }
 
     return true;
@@ -2346,7 +2354,7 @@ static bool validate_config(PyObject* config_dict)
 
         if (base_dict && base_dict != Py_None)
         {
-            if (!validate_base_config_dict(base_dict, "rtk.base"))
+            if (!validate_rtk_base_config_dict(base_dict))
                 return false;
         }
     }
@@ -2445,21 +2453,16 @@ static bool validate_config(PyObject* config_dict)
     return true;
 }
 
-static void populate_base_config_from_dict(PyObject* base_dict,
-                                           jp_gnss_base_config_t* base)
+static void populate_base_mode_from_dict(PyObject* base_dict,
+                                         jp_gnss_base_mode_t* base_mode,
+                                         jp_gnss_survey_in_t* survey_in,
+                                         jp_gnss_fixed_position_t* fixed_position)
 {
-    PyObject* base_mode = PyDict_GetItemString(base_dict, "base_mode");
-    if (base_mode)
-        base->base_mode =
-            (jp_gnss_base_mode_t)PyLong_AsLong(base_mode);
+    PyObject* base_mode_obj = PyDict_GetItemString(base_dict, "base_mode");
+    if (base_mode_obj)
+        *base_mode = (jp_gnss_base_mode_t)PyLong_AsLong(base_mode_obj);
 
-    base->corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
-    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
-    if (corrections)
-        base->corrections =
-            (jp_gnss_rtk_corrections_set_t)PyLong_AsLong(corrections);
-
-    if (base->base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
+    if (*base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
         PyObject* si_dict = PyDict_GetItemString(base_dict, "survey_in");
         if (si_dict)
@@ -2467,7 +2470,7 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             PyObject* obs_time = PyDict_GetItemString(si_dict,
                 "minimum_observation_time_s");
             if (obs_time)
-                base->survey_in.minimum_observation_time_s =
+                survey_in->minimum_observation_time_s =
                     (uint32_t)PyLong_AsLong(obs_time);
 
             PyObject* acc = PyDict_GetItemString(si_dict,
@@ -2475,10 +2478,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             if (acc)
             {
                 if (PyFloat_Check(acc))
-                    base->survey_in.required_position_accuracy_m =
+                    survey_in->required_position_accuracy_m =
                         PyFloat_AsDouble(acc);
                 else if (PyLong_Check(acc))
-                    base->survey_in.required_position_accuracy_m =
+                    survey_in->required_position_accuracy_m =
                         PyLong_AsDouble(acc);
             }
         }
@@ -2492,11 +2495,11 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             PyObject* pos_type = PyDict_GetItemString(fp_dict,
                 "position_type");
             if (pos_type)
-                base->fixed_position.position_type =
+                fixed_position->position_type =
                     (jp_gnss_fixed_position_type_t)
                         PyLong_AsLong(pos_type);
 
-            if (base->fixed_position.position_type ==
+            if (fixed_position->position_type ==
                 JP_GNSS_FIXED_POSITION_ECEF)
             {
                 PyObject* ecef_dict = PyDict_GetItemString(
@@ -2508,10 +2511,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (x)
                     {
                         if (PyFloat_Check(x))
-                            base->fixed_position.ecef.x_m =
+                            fixed_position->ecef.x_m =
                                 PyFloat_AsDouble(x);
                         else if (PyLong_Check(x))
-                            base->fixed_position.ecef.x_m =
+                            fixed_position->ecef.x_m =
                                 PyLong_AsDouble(x);
                     }
 
@@ -2520,10 +2523,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (y)
                     {
                         if (PyFloat_Check(y))
-                            base->fixed_position.ecef.y_m =
+                            fixed_position->ecef.y_m =
                                 PyFloat_AsDouble(y);
                         else if (PyLong_Check(y))
-                            base->fixed_position.ecef.y_m =
+                            fixed_position->ecef.y_m =
                                 PyLong_AsDouble(y);
                     }
 
@@ -2532,10 +2535,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (z)
                     {
                         if (PyFloat_Check(z))
-                            base->fixed_position.ecef.z_m =
+                            fixed_position->ecef.z_m =
                                 PyFloat_AsDouble(z);
                         else if (PyLong_Check(z))
-                            base->fixed_position.ecef.z_m =
+                            fixed_position->ecef.z_m =
                                 PyLong_AsDouble(z);
                     }
                 }
@@ -2551,10 +2554,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (lat)
                     {
                         if (PyFloat_Check(lat))
-                            base->fixed_position.lla.latitude_deg =
+                            fixed_position->lla.latitude_deg =
                                 PyFloat_AsDouble(lat);
                         else if (PyLong_Check(lat))
-                            base->fixed_position.lla.latitude_deg =
+                            fixed_position->lla.latitude_deg =
                                 PyLong_AsDouble(lat);
                     }
 
@@ -2563,10 +2566,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (lon)
                     {
                         if (PyFloat_Check(lon))
-                            base->fixed_position.lla.longitude_deg =
+                            fixed_position->lla.longitude_deg =
                                 PyFloat_AsDouble(lon);
                         else if (PyLong_Check(lon))
-                            base->fixed_position.lla.longitude_deg =
+                            fixed_position->lla.longitude_deg =
                                 PyLong_AsDouble(lon);
                     }
 
@@ -2575,10 +2578,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (h)
                     {
                         if (PyFloat_Check(h))
-                            base->fixed_position.lla.height_m =
+                            fixed_position->lla.height_m =
                                 PyFloat_AsDouble(h);
                         else if (PyLong_Check(h))
-                            base->fixed_position.lla.height_m =
+                            fixed_position->lla.height_m =
                                 PyLong_AsDouble(h);
                     }
                 }
@@ -2589,14 +2592,27 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             if (pos_acc)
             {
                 if (PyFloat_Check(pos_acc))
-                    base->fixed_position.position_accuracy_m =
+                    fixed_position->position_accuracy_m =
                         PyFloat_AsDouble(pos_acc);
                 else if (PyLong_Check(pos_acc))
-                    base->fixed_position.position_accuracy_m =
+                    fixed_position->position_accuracy_m =
                         PyLong_AsDouble(pos_acc);
             }
         }
     }
+}
+
+static void populate_rtk_base_config_from_dict(PyObject* base_dict,
+                                               jp_gnss_rtk_base_config_t* base)
+{
+    populate_base_mode_from_dict(base_dict, &base->base_mode,
+        &base->survey_in, &base->fixed_position);
+
+    base->corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
+    if (corrections)
+        base->corrections =
+            (jp_gnss_rtk_corrections_set_t)PyLong_AsLong(corrections);
 }
 
 static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config_t* config)
@@ -2731,7 +2747,10 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         if (time_base_dict && time_base_dict != Py_None)
         {
             config->timing.has_time_base = true;
-            populate_base_config_from_dict(time_base_dict, &config->timing.time_base);
+            populate_base_mode_from_dict(time_base_dict,
+                &config->timing.time_base.base_mode,
+                &config->timing.time_base.survey_in,
+                &config->timing.time_base.fixed_position);
         }
     }
 
@@ -2753,7 +2772,7 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         if (base_dict && base_dict != Py_None)
         {
             config->rtk.has_base_config = true;
-            populate_base_config_from_dict(base_dict, &config->rtk.base);
+            populate_rtk_base_config_from_dict(base_dict, &config->rtk.base);
         }
     }
  

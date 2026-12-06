@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   UBX-NAV-HPPOSLLH and takes latitude, longitude, altitudes and accuracies
   from it, so `altitude` and `altitudeMSL` are `double` in C++ and C
 - An RTK base sent the MSM4 and the MSM7 messages together, twice the data a
-  rover needs. `BaseConfig::corrections` picks one set, `ERtkCorrections::Full`
+  rover needs. `RtkBaseConfig::corrections` picks one set, `ERtkCorrections::Full`
   (MSM7, default) or `Tiny` (MSM4), sent with 1005 and 1230; C, Python and
   `gnsshat-rtk-base` take it as `corrections` of the base
 - Base corrections were the newest frame of each message type, so a read
@@ -38,6 +38,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `rtk_wait_and_get_fresh_corrections`) waits for the next one
 
 ### Changed
+- `BaseConfig` served both the RTK base and the TIME HAT time base, which has
+  no corrections to send. `RtkConfig::base` is now `RtkBaseConfig` and
+  `TimingConfig::timeBase` is `TimeBaseConfig`; both keep the survey-in or
+  fixed position in `mode` (`BaseConfig::Mode`) and only `RtkBaseConfig` has
+  `corrections` (in C `jp_gnss_rtk_base_config_t` and
+  `jp_gnss_time_base_config_t`)
+- `IBase` could not be used through a `const` pointer, although reading the
+  corrections does not change the base. `getCorrections()`,
+  `waitAndGetFreshCorrections()` and `getRtcm3Frame()` are now `const`
 - `start()` rejects a measurement rate above the limit that the u-blox data
   sheet gives for the module and the constellations in use. With all of them
   it is 25 Hz on the L1 HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT

@@ -266,11 +266,9 @@ enum class CFG_TMODE_MODE : uint8_t
     FIXED     = 2
 };
 
-void StartupBase::baseConfig2Registers(const BaseConfig& baseConfig)
+void StartupBase::baseConfig2Registers(const BaseConfig::Mode& baseMode)
 {
     auto& ecv = StartupBase::expectedConfigValues_;
-
-    const auto& baseMode = baseConfig.mode;
 
     if (std::holds_alternative<BaseConfig::SurveyIn>(baseMode))
     {
@@ -708,11 +706,9 @@ bool M9NStartup::reconfigureCommPort()
     return result;
 }
 
-static std::vector<uint32_t> baseConfig2Keys(const BaseConfig& baseConfig)
+static std::vector<uint32_t> baseConfig2Keys(const BaseConfig::Mode& baseMode)
 {
     std::vector<uint32_t> tmodeKeys = { UbxCfgKeys::CFG_TMODE_MODE };
-
-    const auto& baseMode = baseConfig.mode;
 
     if (std::holds_alternative<BaseConfig::SurveyIn>(baseMode))
     {
@@ -1133,7 +1129,7 @@ F10TStartup::F10TStartup(ICommDriver& commDriver,
     if (config.timing.has_value() && config.timing->timeBase.has_value())
     {
         timeBaseEnabled_ = true;
-        baseConfig2Registers(config.timing->timeBase.value());
+        baseConfig2Registers(config.timing->timeBase->mode);
     }
     else
     {
@@ -1288,7 +1284,7 @@ bool F10TStartup::timeBaseStartup()
     if (!timing.has_value() || !timing->timeBase.has_value())
         return false;
 
-    const auto tmodeKeys = baseConfig2Keys(timing->timeBase.value());
+    const auto tmodeKeys = baseConfig2Keys(timing->timeBase->mode);
     const bool result = configure(tmodeKeys);
     if (!result)
     {
@@ -1333,7 +1329,7 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
         return;
     }
 
-    baseConfig2Registers(config.rtk->base.value());
+    baseConfig2Registers(config.rtk->base->mode);
     constellationRtkCorrections2Registers(config.constellations,
         config.rtk->base->corrections);
 }
@@ -1452,7 +1448,7 @@ bool F9PStartup::rtkBaseStartup()
     if (!baseConfig.has_value())
         return false;
 
-    const auto tmodeKeys = baseConfig2Keys(baseConfig.value());
+    const auto tmodeKeys = baseConfig2Keys(baseConfig->mode);
     result = configure(tmodeKeys);
     if (!result)
         return false;

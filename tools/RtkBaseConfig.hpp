@@ -96,7 +96,7 @@ struct RtkBaseToolConfig
     // ── Build GnssConfig from this config ───────────────────────────
     GnssConfig buildGnssConfig() const
     {
-        BaseConfig base;
+        RtkBaseConfig base;
         if (baseMode == "fixed")
         {
             BaseConfig::FixedPosition fp;

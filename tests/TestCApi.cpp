@@ -87,8 +87,9 @@ TEST(CApi, ConfigInitSendsFullCorrections)
 
 TEST(CApi, CorrectionsDefaultToFullInCpp)
 {
-    EXPECT_EQ(BaseConfig().corrections, ERtkCorrections::Full);
-    EXPECT_EQ(BaseConfig{ .mode = BaseConfig::SurveyIn{} }.corrections,
+    EXPECT_EQ(RtkBaseConfig().corrections, ERtkCorrections::Full);
+    EXPECT_EQ(
+        RtkBaseConfig { .mode = BaseConfig::SurveyIn{} }.corrections,
         ERtkCorrections::Full);
 }
 

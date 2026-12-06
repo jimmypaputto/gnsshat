@@ -16,10 +16,10 @@ public:
         BlockingCalls& blockingCalls);
     ~Base() override = default;
 
-    std::vector<std::vector<uint8_t>> getCorrections() override;
+    std::vector<std::vector<uint8_t>> getCorrections() const override;
     std::optional<std::vector<std::vector<uint8_t>>>
-        waitAndGetFreshCorrections(std::stop_token stop) override;
-    std::vector<uint8_t> getRtcm3Frame(const uint16_t id) override;
+        waitAndGetFreshCorrections(std::stop_token stop) const override;
+    std::vector<uint8_t> getRtcm3Frame(const uint16_t id) const override;
 
 private:
     Rtcm3Store& rtcm3Store_;
@@ -69,13 +69,13 @@ Base::Base(Rtcm3Store& rtcm3Store, std::stop_token hatStop,
 {
 }
 
-std::vector<std::vector<uint8_t>> Base::getCorrections()
+std::vector<std::vector<uint8_t>> Base::getCorrections() const
 {
     return rtcm3Store_.corrections();
 }
 
 std::optional<std::vector<std::vector<uint8_t>>>
-    Base::waitAndGetFreshCorrections(std::stop_token stop)
+    Base::waitAndGetFreshCorrections(std::stop_token stop) const
 {
     BlockingCalls::Call call(blockingCalls_);
     if (!rtcm3Store_.waitForCorrections(hatStop_, stop))
@@ -83,7 +83,7 @@ std::optional<std::vector<std::vector<uint8_t>>>
     return rtcm3Store_.corrections();
 }
 
-std::vector<uint8_t> Base::getRtcm3Frame(const uint16_t id)
+std::vector<uint8_t> Base::getRtcm3Frame(const uint16_t id) const
 {
     return rtcm3Store_.getFrame(id);
 }

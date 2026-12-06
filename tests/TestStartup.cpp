@@ -239,7 +239,7 @@ GnssConfig rtkBase(const GnssConfig::Constellations& constellations)
     config.constellations = constellations;
     config.rtk = RtkConfig {
         .mode = ERtkMode::Base,
-        .base = BaseConfig { .mode = BaseConfig::SurveyIn { 60, 2.0 } }
+        .base = RtkBaseConfig { .mode = BaseConfig::SurveyIn { 60, 2.0 } }
     };
     return config;
 }

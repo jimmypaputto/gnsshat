@@ -390,21 +390,28 @@ typedef struct
     jp_gnss_base_mode_t base_mode;
     jp_gnss_survey_in_t survey_in;
     jp_gnss_fixed_position_t fixed_position;
+} jp_gnss_time_base_config_t;
+
+typedef struct
+{
+    jp_gnss_base_mode_t base_mode;
+    jp_gnss_survey_in_t survey_in;
+    jp_gnss_fixed_position_t fixed_position;
     jp_gnss_rtk_corrections_set_t corrections;
-} jp_gnss_base_config_t;
+} jp_gnss_rtk_base_config_t;
 
 typedef struct
 {
     jp_gnss_rtk_mode_t mode;
     bool has_base_config;
-    jp_gnss_base_config_t base;
+    jp_gnss_rtk_base_config_t base;
 } jp_gnss_rtk_config_t;
 
 typedef struct
 {
     bool enable_time_mark;
     bool has_time_base;
-    jp_gnss_base_config_t time_base;
+    jp_gnss_time_base_config_t time_base;
 } jp_gnss_timing_config_t;
 
 /*

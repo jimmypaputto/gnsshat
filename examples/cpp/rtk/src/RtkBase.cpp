@@ -40,7 +40,7 @@ GnssConfig createSurveyInConfig()
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
@@ -65,7 +65,7 @@ GnssConfig createFixedPositionConfig_Lla()
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::FixedPosition {
                     .position = BaseConfig::FixedPosition::Lla {
                         .latitude_deg  = 52.232222222,
@@ -94,7 +94,7 @@ GnssConfig createFixedPositionConfig_Ecef()
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::FixedPosition {
                     .position = BaseConfig::FixedPosition::Ecef {
                         .x_m = 3656215.987,
@@ -192,7 +192,8 @@ auto main(int argc, char* argv[]) -> int
         );
     }
 
-    while (const auto corrections = ubxHat->rtk()->base()->waitAndGetFreshCorrections())
+    const auto* rtkBase = ubxHat->rtk()->base();
+    while (const auto corrections = rtkBase->waitAndGetFreshCorrections())
     {
         const auto pvt = ubxHat->navigation().pvt;
         const auto time = Utils::utcTimeFromGnss_ISO8601(pvt);

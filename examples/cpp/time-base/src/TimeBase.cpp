@@ -33,7 +33,7 @@ GnssConfig createSurveyInConfig()
         .geofencing = std::nullopt,
         .rtk = std::nullopt,
         .timing = TimingConfig {
-            .timeBase = BaseConfig {
+            .timeBase = TimeBaseConfig {
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
@@ -57,7 +57,7 @@ GnssConfig createFixedPositionConfig_Lla()
         .geofencing = std::nullopt,
         .rtk = std::nullopt,
         .timing = TimingConfig {
-            .timeBase = BaseConfig {
+            .timeBase = TimeBaseConfig {
                 .mode = BaseConfig::FixedPosition {
                     .position = BaseConfig::FixedPosition::Lla {
                         .latitude_deg  = 52.232222222,
@@ -85,7 +85,7 @@ GnssConfig createFixedPositionConfig_Ecef()
         .geofencing = std::nullopt,
         .rtk = std::nullopt,
         .timing = TimingConfig {
-            .timeBase = BaseConfig {
+            .timeBase = TimeBaseConfig {
                 .mode = BaseConfig::FixedPosition {
                     .position = BaseConfig::FixedPosition::Ecef {
                         .x_m = 3656215.987,

@@ -444,14 +444,14 @@ The RTK HAT (NEO-F9P) supports centimeter-level positioning. Access RTK function
 **Base station** - configure Survey-In (auto-determine position) or Fixed Position (known ECEF/LLA coordinates), then retrieve RTCM3 corrections:
 
 ```cpp
-IBase* base = hat->rtk()->base();
+const IBase* base = hat->rtk()->base();
 while (const auto corrections = base->waitAndGetFreshCorrections())  // each epoch
     caster.feed(*corrections);
 auto corrections = base->getCorrections();  // newest epoch, no wait
 auto frame = base->getRtcm3Frame(1077);     // newest frame of one type
 ```
 
-`BaseConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept. `waitAndGetFreshCorrections(stop = {})` blocks until the next epoch and is stopped like the waits of `IGnssHat` (`std::nullopt`).
+`RtkBaseConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept. `waitAndGetFreshCorrections(stop = {})` blocks until the next epoch and is stopped like the waits of `IGnssHat` (`std::nullopt`).
 
 **Rover** - inject corrections received from a base station:
 
@@ -482,7 +482,7 @@ GnssConfig config {
     .rtk = std::nullopt,
     .timing = TimingConfig {
         .enableTimeMark = false,
-        .timeBase = BaseConfig {
+        .timeBase = TimeBaseConfig {
             .mode = BaseConfig::SurveyIn {
                 .minimumObservationTime_s = 120,
                 .requiredPositionAccuracy_m = 50.0

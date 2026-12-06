@@ -286,14 +286,14 @@ TimepulsePinConfig convert_timepulse_config(
     return cpp_config;
 }
 
-std::optional<BaseConfig> convert_base_config(
-    const jp_gnss_base_config_t& c_base)
+template <typename CBaseConfig>
+std::optional<BaseConfig::Mode> convert_base_mode(const CBaseConfig& c_base)
 {
-    BaseConfig base;
+    BaseConfig::Mode mode;
 
     if (c_base.base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
-        base.mode = BaseConfig::SurveyIn {
+        mode = BaseConfig::SurveyIn {
             .minimumObservationTime_s =
                 c_base.survey_in.minimum_observation_time_s,
             .requiredPositionAccuracy_m =
@@ -338,7 +338,7 @@ std::optional<BaseConfig> convert_base_config(
             return std::nullopt;
         }
 
-        base.mode = fp;
+        mode = fp;
     }
     else
     {
@@ -351,8 +351,30 @@ std::optional<BaseConfig> convert_base_config(
         return std::nullopt;
     }
 
-    base.corrections = static_cast<ERtkCorrections>(c_base.corrections);
-    return base;
+    return mode;
+}
+
+std::optional<TimeBaseConfig> convert_time_base_config(
+    const jp_gnss_time_base_config_t& c_base)
+{
+    const auto mode = convert_base_mode(c_base);
+    if (!mode)
+        return std::nullopt;
+
+    return TimeBaseConfig { .mode = *mode };
+}
+
+std::optional<RtkBaseConfig> convert_rtk_base_config(
+    const jp_gnss_rtk_base_config_t& c_base)
+{
+    const auto mode = convert_base_mode(c_base);
+    if (!mode)
+        return std::nullopt;
+
+    return RtkBaseConfig {
+        .mode = *mode,
+        .corrections = static_cast<ERtkCorrections>(c_base.corrections)
+    };
 }
 
 std::optional<RtkConfig> convert_rtk_config(
@@ -363,7 +385,7 @@ std::optional<RtkConfig> convert_rtk_config(
 
     if (c_rtk.has_base_config)
     {
-        auto base = convert_base_config(c_rtk.base);
+        auto base = convert_rtk_base_config(c_rtk.base);
         if (!base)
             return std::nullopt;
         rtk.base = *base;
@@ -422,7 +444,8 @@ std::optional<GnssConfig> convert_gnss_config(
 
         if (c_config.timing.has_time_base)
         {
-            auto timeBase = convert_base_config(c_config.timing.time_base);
+            auto timeBase =
+                convert_time_base_config(c_config.timing.time_base);
             if (!timeBase)
                 return std::nullopt;
             timing.timeBase = *timeBase;

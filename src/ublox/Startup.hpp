@@ -38,7 +38,7 @@ protected:
 
     void rate2Registers(const uint16_t measurementRate_Hz);
     void timepulsePinConfig2Registers(const TimepulsePinConfig& tpc);
-    void baseConfig2Registers(const BaseConfig& baseConfig);
+    void baseConfig2Registers(const BaseConfig::Mode& baseMode);
     void constellationRtkCorrections2Registers(
         std::optional<GnssConfig::Constellations> constellations,
         ERtkCorrections eRtkCorrections);

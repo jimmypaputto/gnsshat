@@ -69,7 +69,7 @@ int main(int argc, char* argv[])
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
@@ -115,7 +115,8 @@ int main(int argc, char* argv[])
         std::printf("Waiting for TimeOnlyFix...\n");
     }
 
-    while (const auto corrections = hat->rtk()->base()->waitAndGetFreshCorrections())
+    const auto* rtkBase = hat->rtk()->base();
+    while (const auto corrections = rtkBase->waitAndGetFreshCorrections())
         server.feed(*corrections);
 
     signalsInterrupt.join();
