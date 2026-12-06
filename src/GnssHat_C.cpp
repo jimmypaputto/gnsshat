@@ -1077,16 +1077,45 @@ const char* jp_gnss_hat_name(jp_gnss_hat_t* hat)
     return hat->instance->name().data();
 }
 
-static IBase* rtkBase(jp_gnss_hat_t* hat)
+static IRtk* rtk(jp_gnss_hat_t* hat)
 {
     if (!hat || !hat->instance)
         return nullptr;
 
-    IRtk* rtk = hat->instance->rtk();
-    if (!rtk)
+    return hat->instance->rtk();
+}
+
+static const IBase* rtkBase(jp_gnss_hat_t* hat)
+{
+    IRtk* hatRtk = rtk(hat);
+    if (!hatRtk)
         return nullptr;
 
-    return rtk->base();
+    return hatRtk->base();
+}
+
+static IRover* rtkRover(jp_gnss_hat_t* hat)
+{
+    IRtk* hatRtk = rtk(hat);
+    if (!hatRtk)
+        return nullptr;
+
+    return hatRtk->rover();
+}
+
+bool jp_gnss_hat_has_rtk(jp_gnss_hat_t* hat)
+{
+    return rtk(hat) != nullptr;
+}
+
+bool jp_gnss_rtk_has_base(jp_gnss_hat_t* hat)
+{
+    return rtkBase(hat) != nullptr;
+}
+
+bool jp_gnss_rtk_has_rover(jp_gnss_hat_t* hat)
+{
+    return rtkRover(hat) != nullptr;
 }
 
 static jp_gnss_rtk_corrections_t* toCCorrections(
@@ -1130,19 +1159,20 @@ static jp_gnss_rtk_corrections_t* toCCorrections(
     return result;
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_corrections(jp_gnss_hat_t* hat)
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_get_corrections(
+    jp_gnss_hat_t* hat)
 {
-    IBase* base = rtkBase(hat);
+    const IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
     return toCCorrections(base->getCorrections());
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_wait_and_get_fresh_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat)
 {
-    IBase* base = rtkBase(hat);
+    const IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
@@ -1153,17 +1183,10 @@ jp_gnss_rtk_corrections_t* jp_gnss_rtk_wait_and_get_fresh_corrections(
     return toCCorrections(*fresh);
 }
 
-jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
+jp_gnss_rtcm3_frame_t* jp_gnss_rtk_base_get_rtcm3_frame(jp_gnss_hat_t* hat,
     uint16_t id)
 {
-    if (!hat || !hat->instance)
-        return nullptr;
-
-    IRtk* rtk = hat->instance->rtk();
-    if (!rtk)
-        return nullptr;
-
-    IBase* base = rtk->base();
+    const IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
@@ -1187,17 +1210,13 @@ jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
     return result;
 }
 
-bool jp_gnss_rtk_apply_corrections(jp_gnss_hat_t* hat,
+bool jp_gnss_rtk_rover_apply_corrections(jp_gnss_hat_t* hat,
     const jp_gnss_rtcm3_frame_t* frames, uint32_t count)
 {
-    if (!hat || !hat->instance || !frames || count == 0)
+    if (!frames || count == 0)
         return false;
 
-    IRtk* rtk = hat->instance->rtk();
-    if (!rtk)
-        return false;
-
-    IRover* rover = rtk->rover();
+    IRover* rover = rtkRover(hat);
     if (!rover)
         return false;
 

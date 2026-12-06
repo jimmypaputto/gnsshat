@@ -659,8 +659,8 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat);
  * `timeout_ms`, for code that has work to do between waits, e.g. a language
  * binding running signal handlers. READY: read the data with
  * jp_gnss_hat_get_navigation(), jp_gnss_hat_get_time_mark() or
- * jp_gnss_rtk_get_corrections(). STOPPED: the event will never come, in the
- * same cases in which the waits above return false. */
+ * jp_gnss_rtk_base_get_corrections(). STOPPED: the event will never come, in
+ * the same cases in which the waits above return false. */
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     jp_gnss_hat_event_t event, uint32_t timeout_ms);
 
@@ -678,18 +678,23 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config);
 bool jp_gnss_gnss_config_add_geofence(jp_gnss_gnss_config_t* config,
     jp_gnss_geofence_t geofence);
 
+bool jp_gnss_hat_has_rtk(jp_gnss_hat_t* hat);
+bool jp_gnss_rtk_has_base(jp_gnss_hat_t* hat);
+bool jp_gnss_rtk_has_rover(jp_gnss_hat_t* hat);
+
 /* The newest complete epoch of corrections. NULL when the HAT is not an RTK
- * base (no RTK or rover mode); count is 0 while the base has no corrections
- * yet. Free with jp_gnss_rtk_corrections_free(). */
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_corrections(jp_gnss_hat_t* hat);
+ * base; count is 0 while the base has no corrections yet. Free with
+ * jp_gnss_rtk_corrections_free(). */
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_get_corrections(
+    jp_gnss_hat_t* hat);
 /* Blocks until the base completes the next epoch of corrections; NULL when
  * the HAT is not an RTK base or the waits are stopped. Free with
  * jp_gnss_rtk_corrections_free(). */
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_wait_and_get_fresh_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat);
-jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
+jp_gnss_rtcm3_frame_t* jp_gnss_rtk_base_get_rtcm3_frame(jp_gnss_hat_t* hat,
     uint16_t id);
-bool jp_gnss_rtk_apply_corrections(jp_gnss_hat_t* hat,
+bool jp_gnss_rtk_rover_apply_corrections(jp_gnss_hat_t* hat,
     const jp_gnss_rtcm3_frame_t* frames, uint32_t count);
 void jp_gnss_rtk_corrections_free(jp_gnss_rtk_corrections_t* corrections);
 void jp_gnss_rtcm3_frame_free(jp_gnss_rtcm3_frame_t* frame);

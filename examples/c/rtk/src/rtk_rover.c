@@ -48,8 +48,8 @@ jp_gnss_gnss_config_t create_config()
 
 /*
  * Forwards the RTCM3 frames received from the NTRIP client since the last
- * epoch to the receiver via jp_gnss_rtk_apply_corrections(). Called once per
- * navigation epoch from main, so no extra thread has to be stopped.
+ * epoch to the receiver via jp_gnss_rtk_rover_apply_corrections(). Called
+ * once per navigation epoch from main, so no extra thread has to be stopped.
  */
 static void apply_corrections(jp_gnss_hat_t* gnss,
     jp_gnss_ntrip_client_t* client)
@@ -58,7 +58,7 @@ static void apply_corrections(jp_gnss_hat_t* gnss,
     uint32_t count = jp_gnss_ntrip_client_receive(client, &frames);
     if (count > 0 && frames)
     {
-        jp_gnss_rtk_apply_corrections(gnss, frames, count);
+        jp_gnss_rtk_rover_apply_corrections(gnss, frames, count);
         jp_gnss_ntrip_client_free_frames(frames, count);
     }
 }

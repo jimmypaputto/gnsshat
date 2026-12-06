@@ -71,9 +71,26 @@ private:
 
 TEST(CApi, CorrectionsWithoutHatAreNull)
 {
-    EXPECT_EQ(jp_gnss_rtk_get_corrections(nullptr), nullptr);
-    EXPECT_EQ(jp_gnss_rtk_wait_and_get_fresh_corrections(nullptr), nullptr);
+    EXPECT_EQ(jp_gnss_rtk_base_get_corrections(nullptr), nullptr);
+    EXPECT_EQ(jp_gnss_rtk_base_wait_and_get_fresh_corrections(nullptr),
+        nullptr);
     jp_gnss_rtk_corrections_free(nullptr);
+}
+
+TEST(CApi, HatWithoutRtkHasNoBaseOrRover)
+{
+    FakeHat fake { Navigation() };
+    jp_gnss_hat hat { &fake };
+
+    EXPECT_FALSE(jp_gnss_hat_has_rtk(&hat));
+    EXPECT_FALSE(jp_gnss_rtk_has_base(&hat));
+    EXPECT_FALSE(jp_gnss_rtk_has_rover(&hat));
+    EXPECT_EQ(jp_gnss_rtk_base_get_corrections(&hat), nullptr);
+    EXPECT_EQ(jp_gnss_rtk_base_get_rtcm3_frame(&hat, 1005), nullptr);
+
+    const uint8_t data[] = { 0xD3, 0x00, 0x00 };
+    const jp_gnss_rtcm3_frame_t frame { const_cast<uint8_t*>(data), 3 };
+    EXPECT_FALSE(jp_gnss_rtk_rover_apply_corrections(&hat, &frame, 1));
 }
 
 TEST(CApi, ConfigInitSendsFullCorrections)

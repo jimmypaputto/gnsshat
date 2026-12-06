@@ -169,10 +169,7 @@ The highest measurement rate depends on the HAT and the constellations, see
 | `stop_forward_for_gpsd()` | Stop NMEA forwarding. |
 | `join_forward_for_gpsd()` | Block until forwarding is stopped by `stop_forward_for_gpsd()`, `shutdown()`, or `close()`. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. |
 | `get_gpsd_device_path()` | Get the virtual TTY path (e.g. `/dev/pts/3`). Returns `None` if not active. |
-| `rtk_get_corrections()` | Get the newest complete epoch of RTCM3 corrections from the RTK base: the MSM frames of the set chosen by `rtk['base']['corrections']` plus 1005 and 1230. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `rtk_wait_and_get_fresh_corrections()` | Block until the RTK base completes the next epoch of corrections. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `list[bytes]`, or `None` when the HAT has no RTK or the waits are stopped. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `rtk_get_rtcm3_frame(msg_id)` | Get the newest RTCM3 frame of one message ID. Returns `bytes`. |
-| `rtk_apply_corrections(frames)` | Send RTCM3 correction frames to RTK rover. Takes `list[bytes]`. |
+| `rtk` | `Rtk` of the L1/L5 GNSS RTK HAT once started, `None` on the other HATs and before `start()`. See [RTK](#rtk). |
 | `get_time_mark()` | Get current time mark data (non-blocking). Returns `TimeMark` or `None`. |
 | `wait_and_get_fresh_time_mark()` | Block until new time mark event arrives. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `None` when the HAT has no time mark input or the waits are stopped. |
 | `shutdown()` | Stop all waits and gpsd forwarding for good: the waits return `None` / `False` and `start()` returns `False` from then on. Releases GIL. Idempotent; safe from another thread and from a Python signal handler. Does not close the HAT: join the threads that use it, then `close()`. |
@@ -198,6 +195,29 @@ Only one thread may call `join_forward_for_gpsd()` at a time per instance.
 Another thread may stop forwarding, read its device path or close the HAT
 while that call waits. The join does not request a stop; repeated joins on an
 open HAT without restarting forwarding return immediately.
+
+## RTK
+
+`hat.rtk` has the RTK part that `start()` configured, as `hat->rtk()` in C++:
+`hat.rtk.base` is an `RtkBase` when `rtk['mode']` was `RtkMode.BASE`,
+`hat.rtk.rover` an `RtkRover` when it was `RtkMode.ROVER`, and the other one
+is `None`. These objects keep the `GnssHat` alive and raise `RuntimeError`
+once it is closed.
+
+| Method | Description |
+|--------|-------------|
+| `RtkBase.get_corrections()` | Get the newest complete epoch of RTCM3 corrections: the MSM frames of the set chosen by `rtk['base']['corrections']` plus 1005 and 1230. Returns `list[bytes]`, empty until the base has data. |
+| `RtkBase.wait_and_get_fresh_corrections()` | Block until the base completes the next epoch of corrections. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `list[bytes]`, or `None` once the waits are stopped. |
+| `RtkBase.get_rtcm3_frame(msg_id)` | Get the newest RTCM3 frame of one message ID. Returns `bytes`; raises `RuntimeError` while the base has not sent this message. |
+| `RtkRover.apply_corrections(frames)` | Send RTCM3 correction frames to the receiver. Takes `list[bytes]`. |
+
+```python
+with gnsshat.GnssHat() as hat:
+    hat.start(config)
+    rtk_base = hat.rtk.base
+    while (corrections := rtk_base.wait_and_get_fresh_corrections()) is not None:
+        caster.feed(corrections)
+```
 
 ## Ctrl+C and signals
 
@@ -422,7 +442,7 @@ Returned by `get_mon_ver()`, from UBX-MON-VER.
 
 The module has its own NTRIP v2.0 implementation; these classes do not need a
 HAT. RTCM3 frames are passed as `list[bytes]`, the same type that
-`rtk_get_corrections()` returns and `rtk_apply_corrections()` takes. All
+`RtkBase.get_corrections()` returns and `RtkRover.apply_corrections()` takes. All
 three classes support `with`: leaving the block stops or disconnects and
 destroys the object, after which its methods raise `RuntimeError`. See
 [examples/python](../examples/python) for complete base, rover and server
@@ -469,9 +489,10 @@ with (
     if not hat.start({'rtk': {'mode': gnsshat.RtkMode.ROVER}}):
         raise SystemExit("Failed to start GNSS")
     client.connect()
+    rtk_rover = hat.rtk.rover
     while (nav := hat.wait_and_get_fresh_navigation()) is not None:
         if frames := client.receive():
-            hat.rtk_apply_corrections(frames)
+            rtk_rover.apply_corrections(frames)
 ```
 
 ## Enums

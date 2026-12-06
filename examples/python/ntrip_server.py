@@ -95,9 +95,10 @@ def main():
               f'/{args.mountpoint}')
 
         # ── Main loop: forward corrections ──────────────────────────────
+        rtk_base = hat.rtk.base
         try:
             while (corrections :=
-                   hat.rtk_wait_and_get_fresh_corrections()) is not None:
+                   rtk_base.wait_and_get_fresh_corrections()) is not None:
                 server.feed(corrections)
         finally:
             stats = server.get_stats()

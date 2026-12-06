@@ -85,7 +85,7 @@ class NtripRover:
         """
         frames = self._ntrip_client.receive()
         if frames:
-            self._hat.rtk_apply_corrections(frames)
+            self._hat.rtk.rover.apply_corrections(frames)
 
     def run(self):
         """Main loop — prints navigation status at each epoch"""

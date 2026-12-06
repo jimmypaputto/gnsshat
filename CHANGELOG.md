@@ -34,8 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Base corrections were the newest frame of each message type, so a read
   could mix two epochs and a polling loop could repeat or skip one. Frames now
   form whole epochs by the MSM multiple message bit, and
-  `rtk()->base()->waitAndGetFreshCorrections()` (C and Python
-  `rtk_wait_and_get_fresh_corrections`) waits for the next one
+  `rtk()->base()->waitAndGetFreshCorrections()` (C
+  `jp_gnss_rtk_base_wait_and_get_fresh_corrections()`, Python
+  `hat.rtk.base.wait_and_get_fresh_corrections()`) waits for the next one
 
 ### Changed
 - `BaseConfig` served both the RTK base and the TIME HAT time base, which has
@@ -47,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `IBase` could not be used through a `const` pointer, although reading the
   corrections does not change the base. `getCorrections()`,
   `waitAndGetFreshCorrections()` and `getRtcm3Frame()` are now `const`
+- The C and Python RTK calls were made on the HAT, while C++ has them on
+  `rtk()->base()` and `rtk()->rover()`. C names now carry the part
+  (`jp_gnss_rtk_base_*`, `jp_gnss_rtk_rover_apply_corrections()`, checked with
+  `jp_gnss_hat_has_rtk()`, `jp_gnss_rtk_has_base()` and
+  `jp_gnss_rtk_has_rover()`), and Python has `hat.rtk.base` and
+  `hat.rtk.rover`, `None` when the HAT does not have them
 - `start()` rejects a measurement rate above the limit that the u-blox data
   sheet gives for the module and the constellations in use. With all of them
   it is 25 Hz on the L1 HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT
@@ -77,8 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Removed
 - `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
   counterparts, each returned one set while the base sent both. They are
-  replaced by `getCorrections()` (C `jp_gnss_rtk_get_corrections()`, Python
-  `rtk_get_corrections()`), which returns the newest whole epoch
+  replaced by `getCorrections()` (C `jp_gnss_rtk_base_get_corrections()`,
+  Python `hat.rtk.base.get_corrections()`), which returns the newest whole
+  epoch
 
 ### Fixed
 - `navigation()` called while an epoch was arriving could return the new

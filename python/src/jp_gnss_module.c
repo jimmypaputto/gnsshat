@@ -30,6 +30,9 @@ static PyTypeObject DateType;
 static PyTypeObject TimeMarkType;
 static PyTypeObject SystemHealthType;
 static PyTypeObject MonVerType;
+static PyTypeObject RtkType;
+static PyTypeObject RtkBaseType;
+static PyTypeObject RtkRoverType;
 
 typedef struct
 {
@@ -3669,7 +3672,7 @@ static PyObject* corrections_to_list(jp_gnss_rtk_corrections_t* corrections)
     if (!corrections)
     {
         PyErr_SetString(PyExc_RuntimeError,
-            "RTK corrections not available (HAT is not an RTK base)");
+            "Failed to get RTK corrections");
         return NULL;
     }
 
@@ -3699,39 +3702,65 @@ static PyObject* corrections_to_list(jp_gnss_rtk_corrections_t* corrections)
     return list;
 }
 
-static PyObject* GnssHat_rtk_get_corrections(GnssHat* self, PyObject* args)
+typedef struct
 {
-    CHECK_HAT(self);
+    PyObject_HEAD
+    GnssHat* gnss_hat;
+} RtkObject;
+
+static PyObject* RtkObject_create(PyTypeObject* type, GnssHat* gnss_hat)
+{
+    RtkObject* self = PyObject_New(RtkObject, type);
+    if (!self)
+        return NULL;
+
+    Py_INCREF(gnss_hat);
+    self->gnss_hat = gnss_hat;
+    return (PyObject*)self;
+}
+
+static void RtkObject_dealloc(RtkObject* self)
+{
+    Py_XDECREF(self->gnss_hat);
+    Py_TYPE(self)->tp_free((PyObject*)self);
+}
+
+static PyObject* RtkBase_get_corrections(RtkObject* self, PyObject* args)
+{
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
 
     jp_gnss_rtk_corrections_t* corrections;
 
-    HAT_CALL_EXCLUSIVE(self,
-        corrections = jp_gnss_rtk_get_corrections(self->hat));
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        corrections = jp_gnss_rtk_base_get_corrections(gnss_hat->hat));
 
     return corrections_to_list(corrections);
 }
 
-static PyObject* GnssHat_rtk_wait_and_get_fresh_corrections(GnssHat* self,
+static PyObject* RtkBase_wait_and_get_fresh_corrections(RtkObject* self,
     PyObject* args)
 {
-    CHECK_HAT(self);
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
     const int event =
-        GnssHat_wait_for_event(self, JP_GNSS_HAT_EVENT_RTK_CORRECTIONS);
+        GnssHat_wait_for_event(gnss_hat, JP_GNSS_HAT_EVENT_RTK_CORRECTIONS);
     if (event < 0)
         return NULL;
     if (event == 0)
         Py_RETURN_NONE;
 
     jp_gnss_rtk_corrections_t* corrections;
-    HAT_CALL_NOGIL(self,
-        corrections = jp_gnss_rtk_get_corrections(self->hat));
+    HAT_CALL_NOGIL(gnss_hat,
+        corrections = jp_gnss_rtk_base_get_corrections(gnss_hat->hat));
 
     return corrections_to_list(corrections);
 }
 
-static PyObject* GnssHat_rtk_get_rtcm3_frame(GnssHat* self, PyObject* args)
+static PyObject* RtkBase_get_rtcm3_frame(RtkObject* self, PyObject* args)
 {
-    CHECK_HAT(self);
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
 
     int frame_id;
     if (!PyArg_ParseTuple(args, "i", &frame_id))
@@ -3739,14 +3768,15 @@ static PyObject* GnssHat_rtk_get_rtcm3_frame(GnssHat* self, PyObject* args)
 
     jp_gnss_rtcm3_frame_t* frame;
 
-    CHECK_HAT(self);
-    HAT_CALL_EXCLUSIVE(self,
-        frame = jp_gnss_rtk_get_rtcm3_frame(self->hat, (uint16_t)frame_id));
+    CHECK_HAT(gnss_hat);
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        frame = jp_gnss_rtk_base_get_rtcm3_frame(gnss_hat->hat,
+            (uint16_t)frame_id));
 
     if (!frame)
     {
         PyErr_SetString(PyExc_RuntimeError,
-            "Failed to get RTCM3 frame (RTK not available or no data)");
+            "No RTCM3 frame with this message ID yet");
         return NULL;
     }
 
@@ -3758,9 +3788,10 @@ static PyObject* GnssHat_rtk_get_rtcm3_frame(GnssHat* self, PyObject* args)
     return result;
 }
 
-static PyObject* GnssHat_rtk_apply_corrections(GnssHat* self, PyObject* args)
+static PyObject* RtkRover_apply_corrections(RtkObject* self, PyObject* args)
 {
-    CHECK_HAT(self);
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
 
     PyObject* corrections_list;
     if (!PyArg_ParseTuple(args, "O", &corrections_list))
@@ -3804,27 +3835,149 @@ static PyObject* GnssHat_rtk_apply_corrections(GnssHat* self, PyObject* args)
         frames[i].size = (uint32_t)PyBytes_Size(item);
     }
 
-    if (!hat_is_open(self))
+    if (!hat_is_open(gnss_hat))
     {
         free(frames);
         return NULL;
     }
 
     bool result;
-    HAT_CALL_EXCLUSIVE(self,
-        result = jp_gnss_rtk_apply_corrections(
-            self->hat, frames, (uint32_t)count));
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        result = jp_gnss_rtk_rover_apply_corrections(
+            gnss_hat->hat, frames, (uint32_t)count));
 
     free(frames);
 
     if (!result)
     {
         PyErr_SetString(PyExc_RuntimeError,
-            "Failed to apply RTK corrections (RTK rover not available)");
+            "Failed to apply RTK corrections");
         return NULL;
     }
 
     Py_RETURN_NONE;
+}
+
+static PyMethodDef RtkBase_methods[] = {
+    {
+        "get_corrections",
+        (PyCFunction)RtkBase_get_corrections,
+        METH_NOARGS,
+        "Get the newest complete epoch of corrections: the MSM frames of the "
+        "set chosen by rtk.base.corrections plus 1005 and 1230. Returns a "
+        "list of bytes objects (RTCM3 frames), empty until the base has data."
+    },
+    {
+        "wait_and_get_fresh_corrections",
+        (PyCFunction)RtkBase_wait_and_get_fresh_corrections,
+        METH_NOARGS,
+        "Block until the base completes the next epoch of corrections. "
+        "Releases the GIL; signal handlers run meanwhile, so Ctrl+C raises "
+        "KeyboardInterrupt. Returns a list of bytes objects (RTCM3 frames), "
+        "or None when the waits are stopped."
+    },
+    {
+        "get_rtcm3_frame",
+        (PyCFunction)RtkBase_get_rtcm3_frame,
+        METH_VARARGS,
+        "Get the newest RTCM3 frame with the given message ID. "
+        "Returns a bytes object."
+    },
+    {NULL}
+};
+
+static PyMethodDef RtkRover_methods[] = {
+    {
+        "apply_corrections",
+        (PyCFunction)RtkRover_apply_corrections,
+        METH_VARARGS,
+        "Send RTK corrections to the receiver. "
+        "Takes a list of bytes objects (RTCM3 frames)."
+    },
+    {NULL}
+};
+
+static PyTypeObject RtkBaseType = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    .tp_name = "jimmypaputto.gnsshat.RtkBase",
+    .tp_doc = "RTK base of a GnssHat started with rtk.mode BASE",
+    .tp_basicsize = sizeof(RtkObject),
+    .tp_itemsize = 0,
+    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_dealloc = (destructor)RtkObject_dealloc,
+    .tp_methods = RtkBase_methods,
+};
+
+static PyTypeObject RtkRoverType = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    .tp_name = "jimmypaputto.gnsshat.RtkRover",
+    .tp_doc = "RTK rover of a GnssHat started with rtk.mode ROVER",
+    .tp_basicsize = sizeof(RtkObject),
+    .tp_itemsize = 0,
+    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_dealloc = (destructor)RtkObject_dealloc,
+    .tp_methods = RtkRover_methods,
+};
+
+static PyObject* Rtk_get_base(RtkObject* self, void* closure)
+{
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
+
+    bool has_base;
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        has_base = jp_gnss_rtk_has_base(gnss_hat->hat));
+    if (!has_base)
+        Py_RETURN_NONE;
+
+    return RtkObject_create(&RtkBaseType, gnss_hat);
+}
+
+static PyObject* Rtk_get_rover(RtkObject* self, void* closure)
+{
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
+
+    bool has_rover;
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        has_rover = jp_gnss_rtk_has_rover(gnss_hat->hat));
+    if (!has_rover)
+        Py_RETURN_NONE;
+
+    return RtkObject_create(&RtkRoverType, gnss_hat);
+}
+
+static PyGetSetDef Rtk_getset[] = {
+    {"base", (getter)Rtk_get_base, NULL,
+        "RtkBase when the HAT was started with rtk.mode BASE, else None",
+        NULL},
+    {"rover", (getter)Rtk_get_rover, NULL,
+        "RtkRover when the HAT was started with rtk.mode ROVER, else None",
+        NULL},
+    {NULL}
+};
+
+static PyTypeObject RtkType = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    .tp_name = "jimmypaputto.gnsshat.Rtk",
+    .tp_doc = "RTK of a started L1/L5 GNSS RTK HAT",
+    .tp_basicsize = sizeof(RtkObject),
+    .tp_itemsize = 0,
+    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_dealloc = (destructor)RtkObject_dealloc,
+    .tp_getset = Rtk_getset,
+};
+
+static PyObject* GnssHat_get_rtk(GnssHat* self, void* closure)
+{
+    CHECK_HAT(self);
+
+    bool has_rtk;
+    HAT_CALL_EXCLUSIVE(self, has_rtk = jp_gnss_hat_has_rtk(self->hat));
+    if (!has_rtk)
+        Py_RETURN_NONE;
+
+    return RtkObject_create(&RtkType, self);
 }
 
 static PyObject* GnssHat_get_time_mark(GnssHat* self, PyObject* args)
@@ -3879,6 +4032,8 @@ static PyObject* GnssHat_get_closed(GnssHat* self, void* closure)
 static PyGetSetDef GnssHat_getset[] = {
     {"closed", (getter)GnssHat_get_closed, NULL,
         "True once close() has been called", NULL},
+    {"rtk", (getter)GnssHat_get_rtk, NULL,
+        "Rtk of the L1/L5 GNSS RTK HAT once started, else None", NULL},
     {NULL}
 };
 
@@ -4000,39 +4155,6 @@ static PyMethodDef GnssHat_methods[] = {
         METH_NOARGS,
         "Get the name of the detected HAT "
         "(e.g. 'L1 GNSS HAT', 'L1/L5 GNSS RTK HAT')."
-    },
-    {
-        "rtk_get_corrections",
-        (PyCFunction)GnssHat_rtk_get_corrections,
-        METH_NOARGS,
-        "Get the newest complete epoch of RTK base corrections: the MSM "
-        "frames of the set chosen by rtk.base.corrections plus 1005 and 1230. "
-        "Returns a list of bytes objects (RTCM3 frames), empty until the "
-        "base has data. Raises RuntimeError if the HAT is not an RTK base."
-    },
-    {
-        "rtk_wait_and_get_fresh_corrections",
-        (PyCFunction)GnssHat_rtk_wait_and_get_fresh_corrections,
-        METH_NOARGS,
-        "Block until the RTK base completes the next epoch of corrections. "
-        "Releases the GIL; signal handlers run meanwhile, so Ctrl+C raises "
-        "KeyboardInterrupt. Returns a list of bytes objects (RTCM3 frames), "
-        "or None when the HAT has no RTK or the waits are stopped. Raises "
-        "RuntimeError if the HAT is not an RTK base."
-    },
-    {
-        "rtk_get_rtcm3_frame",
-        (PyCFunction)GnssHat_rtk_get_rtcm3_frame,
-        METH_VARARGS,
-        "Get a specific RTCM3 frame by message ID. "
-        "Returns a bytes object."
-    },
-    {
-        "rtk_apply_corrections",
-        (PyCFunction)GnssHat_rtk_apply_corrections,
-        METH_VARARGS,
-        "Apply RTK corrections to a rover. "
-        "Takes a list of bytes objects (RTCM3 frames)."
     },
     {
         "get_time_mark",
@@ -5812,6 +5934,12 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         return NULL;
     if (PyType_Ready(&MonVerType) < 0)
         return NULL;
+    if (PyType_Ready(&RtkType) < 0)
+        return NULL;
+    if (PyType_Ready(&RtkBaseType) < 0)
+        return NULL;
+    if (PyType_Ready(&RtkRoverType) < 0)
+        return NULL;
     if (PyType_Ready(&NtripCasterType) < 0)
         return NULL;
     if (PyType_Ready(&NtripClientType) < 0)
@@ -5881,6 +6009,15 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
 
     Py_INCREF(&TimeMarkType);
     PyModule_AddObject(m, "TimeMark", (PyObject*)&TimeMarkType);
+
+    Py_INCREF(&RtkType);
+    PyModule_AddObject(m, "Rtk", (PyObject*)&RtkType);
+
+    Py_INCREF(&RtkBaseType);
+    PyModule_AddObject(m, "RtkBase", (PyObject*)&RtkBaseType);
+
+    Py_INCREF(&RtkRoverType);
+    PyModule_AddObject(m, "RtkRover", (PyObject*)&RtkRoverType);
 
     Py_INCREF(&NtripCasterType);
     PyModule_AddObject(m, "NtripCaster", (PyObject*)&NtripCasterType);

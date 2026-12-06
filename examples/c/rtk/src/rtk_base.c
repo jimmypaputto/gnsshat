@@ -239,7 +239,8 @@ int main(int argc, char* argv[])
     }
 
     jp_gnss_rtk_corrections_t* corrections;
-    while ((corrections = jp_gnss_rtk_wait_and_get_fresh_corrections(gnss)))
+    while ((corrections =
+        jp_gnss_rtk_base_wait_and_get_fresh_corrections(gnss)))
     {
         jp_gnss_hat_get_navigation(gnss, &navigation);
         const char* time_str = jp_gnss_utc_time_iso8601(&navigation.pvt);

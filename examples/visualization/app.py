@@ -608,7 +608,7 @@ def _ntrip_corrections_thread():
             continue
 
         try:
-            hat.rtk_apply_corrections(frames)
+            hat.rtk.rover.apply_corrections(frames)
         except Exception as e:
             print(f"Error applying RTCM3 corrections: {e}")
 
@@ -646,7 +646,7 @@ def _caster_feed_thread():
             continue
 
         try:
-            frames = hat.rtk_get_corrections()
+            frames = hat.rtk.base.get_corrections()
             if frames:
                 caster.feed(frames)
                 # Update caster position from latest navigation
@@ -914,7 +914,7 @@ def _server_feed_thread():
             time.sleep(1)
             continue
         try:
-            frames = hat.rtk_get_corrections()
+            frames = hat.rtk.base.get_corrections()
             if frames:
                 server.feed(frames)
         except Exception as e:

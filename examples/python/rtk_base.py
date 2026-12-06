@@ -165,8 +165,9 @@ def main():
                 print(f"Fix type: {fix_type.name}, "
                       f"waiting for TIME_ONLY_FIX for RTK Base")
 
+            rtk_base = hat.rtk.base
             while (corrections :=
-                   hat.rtk_wait_and_get_fresh_corrections()) is not None:
+                   rtk_base.wait_and_get_fresh_corrections()) is not None:
                 nav = hat.get_navigation()
                 for frame in corrections:
                     print_rtcm3_frame(frame, str(nav.pvt.utc_time))

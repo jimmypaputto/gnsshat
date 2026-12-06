@@ -348,7 +348,7 @@ HAT detection helpers in `JimmyPaputto::Hat`: `detectProduct()` (returns the HAT
 
 ### C
 
-Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat_` (lifecycle/navigation) or `jp_gnss_` (config helpers, string converters). See the C example above and the header for the full list.
+Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat_` (lifecycle/navigation), `jp_gnss_rtk_base_` / `jp_gnss_rtk_rover_` (the C++ `rtk()->base()` / `rtk()->rover()`; `jp_gnss_rtk_has_base()` and `jp_gnss_rtk_has_rover()` tell which one the HAT has) or `jp_gnss_` (config helpers, string converters). See the C example above and the header for the full list.
 
 ### Python
 
