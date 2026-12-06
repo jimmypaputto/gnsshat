@@ -85,7 +85,7 @@ class NtripRover:
         """
         frames = self._ntrip_client.receive()
         if frames:
-            self._hat.rtk_apply_corrections(frames)
+            self._hat.rtk.rover.apply_corrections(frames)
 
     def run(self):
         """Main loop — prints navigation status at each epoch"""
@@ -104,14 +104,12 @@ class NtripRover:
 
             while (nav := self._hat.wait_and_get_fresh_navigation()) is not None:
                 self._apply_corrections()
-                fix_quality = gnsshat.FixQuality(nav.pvt.fix_quality)
-                fix_type = gnsshat.FixType(nav.pvt.fix_type)
-
                 print(f"[{gnsshat.utc_time_iso8601(nav.pvt)}] "
-                      f"{fix_quality.name} ({fix_type.name})  "
+                      f"{nav.pvt.fix_quality.name} ({nav.pvt.fix_type.name})  "
                       f"{nav.pvt.latitude:.6f}, {nav.pvt.longitude:.6f}  "
                       f"alt={nav.pvt.altitude_msl:.1f}m  "
-                      f"sats={nav.pvt.visible_satellites}")
+                      f"sats={nav.pvt.satellites_used_in_fix}  "
+                      f"correction age={nav.pvt.last_correction_age.name}")
 
         return 0
 

@@ -125,6 +125,36 @@ std::vector<uint8_t> navEoe(uint8_t second)
     return ubxFrame(0x01, 0x61, payload);
 }
 
+std::vector<uint8_t> navEpoch(uint8_t second)
+{
+    return concat({ navPvt(second), navEoe(second) });
+}
+
+std::vector<uint8_t> navHpposllh(uint8_t second, bool invalidLlh)
+{
+    std::vector<uint8_t> payload(36, 0);
+    payload[3] = invalidLlh ? 0x01 : 0x00;
+    const uint32_t iTOW = second * 1000u;
+    std::memcpy(&payload[4], &iTOW, 4);
+    const int32_t lon = 124567890;
+    std::memcpy(&payload[8], &lon, 4);
+    const int32_t lat = 419028000;
+    std::memcpy(&payload[12], &lat, 4);
+    const int32_t height = 150123;
+    std::memcpy(&payload[16], &height, 4);
+    const int32_t hMSL = 148456;
+    std::memcpy(&payload[20], &hMSL, 4);
+    payload[24] = static_cast<uint8_t>(-37);
+    payload[25] = 42;
+    payload[26] = 7;
+    payload[27] = static_cast<uint8_t>(-3);
+    const uint32_t hAcc = 142;
+    std::memcpy(&payload[28], &hAcc, 4);
+    const uint32_t vAcc = 205;
+    std::memcpy(&payload[32], &vAcc, 4);
+    return ubxFrame(0x01, 0x14, payload);
+}
+
 std::vector<uint8_t> navGeofence(uint8_t second)
 {
     std::vector<uint8_t> payload(8, 0);
@@ -140,9 +170,11 @@ std::vector<uint8_t> navPvtHeader(uint16_t length)
     };
 }
 
-std::vector<uint8_t> navDop()
+std::vector<uint8_t> navDop(uint8_t second = 0)
 {
-    return ubxFrame(0x01, 0x04, std::vector<uint8_t>(18, 0));
+    std::vector<uint8_t> payload(18, 0);
+    putITOW(payload, second * 1000u);
+    return ubxFrame(0x01, 0x04, payload);
 }
 
 std::vector<uint8_t> navSat(uint8_t numSvs, uint8_t second = 0)
@@ -169,13 +201,13 @@ std::vector<uint8_t> monSpan(uint8_t numberOfRfBlocks)
     return ubxFrame(0x0A, 0x31, payload);
 }
 
-std::vector<uint8_t> navPvtBurst(uint8_t firstSecond, uint8_t count)
+std::vector<uint8_t> navEpochBurst(uint8_t firstSecond, uint8_t count)
 {
     std::vector<uint8_t> bytes;
     for (uint8_t i = 0; i < count; i++)
     {
-        const auto frame = navPvt(firstSecond + i);
-        bytes.insert(bytes.end(), frame.begin(), frame.end());
+        const auto frames = navEpoch(firstSecond + i);
+        bytes.insert(bytes.end(), frames.begin(), frames.end());
     }
     return bytes;
 }
@@ -273,6 +305,15 @@ struct M9NHarness
     }
 };
 
+struct F9PParserHarness
+{
+    GnssConfig config{};
+    UbloxConfigRegistry configRegistry{config};
+    NavigationStore navigationStore;
+    Notifier timeMarkNotifier;
+    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier};
+};
+
 }  // namespace
 
 
@@ -301,10 +342,10 @@ TEST(RunAllocations, M9NDoesNotAllocateFromTheFirstEpoch)
 TEST(RunAllocations, M9NMoreSatellitesThanEverDoesNotAllocate)
 {
     M9NHarness hat;
-    hat.receive(concat({ navPvt(1), navSat(4) }));
+    hat.receive(concat({ navPvt(1), navSat(4), navEoe(1) }));
 
     // 90 satellites make a NAV-SAT frame longer than one 1 KB SPI read.
-    const auto crowdedSky = concat({ navPvt(2), navSat(90) });
+    const auto crowdedSky = concat({ navPvt(2), navSat(90), navEoe(2) });
     const auto allocations = hat.receive(crowdedSky);
 
     EXPECT_EQ(allocations, 0u);
@@ -315,13 +356,13 @@ TEST(RunAllocations, M9NFrameCutByFullBufferIsCarriedOver)
 {
     M9NHarness hat;
 
-    // 82 frames of 100 bytes overrun the 8 KB receive buffer: the first pass
+    // 82 epochs of 112 bytes overrun the 8 KB receive buffer: the first pass
     // stops with the last frame cut off, the second one completes it.
-    const auto warmUp = navPvtBurst(1, 82);
+    const auto warmUp = navEpochBurst(1, 82);
     ASSERT_GT(warmUp.size(), 8192u);
     hat.receive(warmUp, 1);
 
-    const auto allocations = hat.receive(navPvtBurst(101, 82), 1);
+    const auto allocations = hat.receive(navEpochBurst(101, 82), 1);
 
     EXPECT_EQ(allocations, 0u);
     EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 182);
@@ -352,10 +393,11 @@ TEST(RunAllocations, ParserCarriesFramesAcrossReadsWithoutAllocating)
         return offset;
     };
 
-    feed(concat({ navPvt(1), navDop(), navSat(30), monRf(2), monSpan(2) }));
+    feed(concat({ navPvt(1), navDop(1), navSat(30, 1), navHpposllh(1, false),
+        navEoe(1), monRf(2), monSpan(2) }));
 
-    const auto stream =
-        concat({ navPvt(2), navDop(), navSat(31), monRf(2), monSpan(2) });
+    const auto stream = concat({ navPvt(2), navDop(2), navSat(31, 2),
+        navHpposllh(2, false), navEoe(2), monRf(2), monSpan(2) });
     AllocationCounter counter;
     const auto leftover = feed(stream);
     const auto allocations = counter.stop();
@@ -372,7 +414,8 @@ TEST(RunAllocations, ParserCarriesFramesAcrossReadsWithoutAllocating)
 // the same type growing between epochs as more satellites come into view.
 TEST(RunAllocations, Rtcm3BaseStoresGrowingFramesInPlace)
 {
-    Rtcm3Store store;
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
     Rtcm3Parser parser(store);
     std::vector<uint8_t> unfinished;
     unfinished.reserve(Rtcm3Store::maxFrameSize);
@@ -413,7 +456,8 @@ TEST(RunAllocations, Rtcm3BaseStoresGrowingFramesInPlace)
 
 TEST(RunAllocations, Rtcm3RoverTakesBatchesWithoutCopying)
 {
-    Rtcm3Store store;
+    Notifier correctionsNotifier;
+    Rtcm3Store store { correctionsNotifier };
     std::stop_source stop;
     std::vector<std::vector<uint8_t>> frames;
 
@@ -444,7 +488,23 @@ TEST(RunResync, ParserSkipsHeaderWithImpossibleLength)
     const uint16_t tooLong = UbxParser::maxFrameSize - 8 + 1;
 
     const auto unfinished =
-        hat.parser.parse(concat({ navPvtHeader(tooLong), navPvt(7) }));
+        hat.parser.parse(concat({ navPvtHeader(tooLong), navEpoch(7) }));
+
+    EXPECT_TRUE(unfinished.empty());
+    EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 7);
+}
+
+TEST(RunResync, ParserFindsFramesInsideAHeaderWithBadChecksum)
+{
+    M9NHarness hat;
+    const auto epoch = navEpoch(7);
+    const auto bytes = concat({
+        navPvtHeader(static_cast<uint16_t>(epoch.size())),
+        epoch,
+        std::vector<uint8_t>(2, 0)
+    });
+
+    const auto unfinished = hat.parser.parse(bytes);
 
     EXPECT_TRUE(unfinished.empty());
     EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 7);
@@ -454,33 +514,34 @@ TEST(RunResync, ParserKeepsLongestFrameAsUnfinished)
 {
     M9NHarness hat;
     const uint16_t longest = UbxParser::maxFrameSize - 8;
-    const auto bytes = concat({ navPvt(7), navPvtHeader(longest), navPvt(8) });
+    const auto bytes =
+        concat({ navEpoch(7), navPvtHeader(longest), navEpoch(8) });
 
     const auto unfinished = hat.parser.parse(bytes);
 
-    EXPECT_EQ(unfinished.size(), bytes.size() - navPvt(7).size());
+    EXPECT_EQ(unfinished.size(), bytes.size() - navEpoch(7).size());
     EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 7);
 }
 
 TEST(RunResync, M9NKeepsNavigatingAfterHeaderWithImpossibleLength)
 {
     M9NHarness hat;
-    hat.receive(navPvt(1));
+    hat.receive(navEpoch(1));
 
     hat.receive(navPvtHeader(0xFFFF));
     for (uint8_t second = 2; second <= 61; second++)
-        hat.receive(navPvt(second));
+        hat.receive(navEpoch(second));
 
     EXPECT_EQ(hat.navigationStore.navigation().pvt.utc.ss, 61);
 }
 
 TEST(RunResync, ParserCarriesFramesCutAtAnyByte)
 {
-    const auto streamSize = navDop().size() + navPvt(0).size();
+    const auto streamSize = navDop().size() + navEpoch(0).size();
 
     for (uint8_t cut = 1; cut < streamSize; cut++)
     {
-        const auto stream = concat({ navDop(), navPvt(cut) });
+        const auto stream = concat({ navDop(), navEpoch(cut) });
         M9NHarness hat;
         std::vector<uint8_t> buffer(stream.size());
         std::memcpy(buffer.data(), stream.data(), cut);
@@ -507,9 +568,10 @@ TEST(NavigationStore, IsZeroBeforeTheFirstMessage)
     const auto navigation = store->navigation();
     EXPECT_EQ(navigation.pvt.utc.ss, 0);
     EXPECT_EQ(navigation.pvt.latitude, 0.0);
-    EXPECT_EQ(navigation.pvt.visibleSatellites, 0);
+    EXPECT_EQ(navigation.pvt.satellitesUsedInFix, 0);
     EXPECT_EQ(navigation.dop.geometric, 0.0f);
     EXPECT_EQ(navigation.geofencing.cfg.confidenceLevel, 0);
+    EXPECT_EQ(navigation.pvt.lastCorrectionAge, ECorrectionAge::NotAvailable);
 
     store->~NavigationStore();
 }
@@ -569,6 +631,88 @@ TEST(NavigationEpoch, FirstEpochWithoutPvtIsNotReported)
     hat.receive(concat({ navSat(10, 1), navEoe(1) }));
 
     EXPECT_FALSE(hat.notified());
+}
+
+TEST(NavigationEpoch, NextEpochWithoutItsEndIsNotVisible)
+{
+    M9NHarness hat;
+    hat.receive(concat({ navPvt(1), navDop(1), navSat(10, 1), navEoe(1) }));
+
+    hat.receive(concat({ navPvt(2), navDop(2), navSat(12, 2) }));
+
+    const auto navigation = hat.navigationStore.navigation();
+    EXPECT_EQ(navigation.pvt.iTOW, 1000u);
+    EXPECT_EQ(navigation.dop.iTOW, 1000u);
+    EXPECT_EQ(navigation.satellites.size(), 10u);
+}
+
+TEST(NavigationEpoch, MonitorMessagesAppearWithTheNextEpoch)
+{
+    M9NHarness hat;
+    hat.receive(concat({ navEpoch(1), monRf(1), monSpan(1) }));
+    EXPECT_TRUE(hat.navigationStore.navigation().rfBlocks.empty());
+    EXPECT_TRUE(hat.navigationStore.navigation().rfBlocksSpectrumData.empty());
+
+    hat.receive(navEpoch(2));
+
+    EXPECT_EQ(hat.navigationStore.navigation().rfBlocks.size(), 1u);
+    EXPECT_EQ(hat.navigationStore.navigation().rfBlocksSpectrumData.size(), 1u);
+}
+
+TEST(NavigationEpoch, GeofencingConfigIsVisibleBeforeTheFirstEpoch)
+{
+    M9NHarness hat;
+    Geofencing::Cfg cfg{};
+    cfg.confidenceLevel = 3;
+    cfg.geofences = { Geofence { .lat = 52.0f, .lon = 21.0f, .radius = 50.0f } };
+
+    hat.navigationStore.geofencingCfg(cfg);
+    EXPECT_EQ(hat.navigationStore.navigation().geofencing.cfg.confidenceLevel, 3);
+
+    hat.receive(navEpoch(1));
+    const auto navigation = hat.navigationStore.navigation();
+    EXPECT_EQ(navigation.geofencing.cfg.confidenceLevel, 3);
+    EXPECT_EQ(navigation.geofencing.cfg.geofences.size(), 1u);
+}
+
+TEST(NavigationEpoch, HighPrecisionPositionReplacesThePvtPosition)
+{
+    F9PParserHarness hat;
+
+    hat.parser.parse(concat({ navPvt(1), navHpposllh(1, false), navEoe(1) }));
+
+    const auto pvt = hat.navigationStore.navigation().pvt;
+    EXPECT_NEAR(pvt.longitude, 12.456788963, 1e-12);
+    EXPECT_NEAR(pvt.latitude, 41.902800042, 1e-12);
+    EXPECT_NEAR(pvt.altitude, 150.1237, 1e-9);
+    EXPECT_NEAR(pvt.altitudeMSL, 148.4557, 1e-9);
+    EXPECT_FLOAT_EQ(pvt.horizontalAccuracy, 0.0142f);
+    EXPECT_FLOAT_EQ(pvt.verticalAccuracy, 0.0205f);
+}
+
+TEST(NavigationEpoch, HighPrecisionPositionOfAnotherEpochIsIgnored)
+{
+    F9PParserHarness hat;
+
+    hat.parser.parse(concat({ navHpposllh(1, false), navPvt(2), navEoe(2) }));
+
+    const auto pvt = hat.navigationStore.navigation().pvt;
+    EXPECT_EQ(pvt.iTOW, 2000u);
+    EXPECT_EQ(pvt.latitude, 0.0);
+    EXPECT_EQ(pvt.altitude, 0.0);
+    EXPECT_EQ(pvt.horizontalAccuracy, 0.0f);
+}
+
+TEST(NavigationEpoch, InvalidHighPrecisionPositionIsIgnored)
+{
+    F9PParserHarness hat;
+
+    hat.parser.parse(concat({ navPvt(1), navHpposllh(1, true), navEoe(1) }));
+
+    const auto pvt = hat.navigationStore.navigation().pvt;
+    EXPECT_EQ(pvt.latitude, 0.0);
+    EXPECT_EQ(pvt.altitudeMSL, 0.0);
+    EXPECT_EQ(pvt.verticalAccuracy, 0.0f);
 }
 
 TEST(NavigationEpoch, MonitorMessagesDoNotNotify)

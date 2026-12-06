@@ -128,10 +128,9 @@ def main():
             print("Waiting for TimeOnlyFix...\n")
 
             while (nav := hat.wait_and_get_fresh_navigation()) is not None:
-                fix_type = gnsshat.FixType(nav.pvt.fix_type)
                 time_iso = gnsshat.utc_time_iso8601(nav)
 
-                print(f"[{time_iso}] Fix: {fix_type.name}  "
+                print(f"[{time_iso}] Fix: {nav.pvt.fix_type.name}  "
                       f"tAcc: {nav.pvt.utc_time.accuracy} ns  "
                       f"Lat: {nav.pvt.latitude:.7f}  "
                       f"Lon: {nav.pvt.longitude:.7f}  "

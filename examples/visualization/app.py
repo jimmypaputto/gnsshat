@@ -608,7 +608,7 @@ def _ntrip_corrections_thread():
             continue
 
         try:
-            hat.rtk_apply_corrections(frames)
+            hat.rtk.rover.apply_corrections(frames)
         except Exception as e:
             print(f"Error applying RTCM3 corrections: {e}")
 
@@ -646,7 +646,7 @@ def _caster_feed_thread():
             continue
 
         try:
-            frames = hat.rtk_get_full_corrections()
+            frames = hat.rtk.base.get_corrections()
             if frames:
                 caster.feed(frames)
                 # Update caster position from latest navigation
@@ -914,7 +914,7 @@ def _server_feed_thread():
             time.sleep(1)
             continue
         try:
-            frames = hat.rtk_get_full_corrections()
+            frames = hat.rtk.base.get_corrections()
             if frames:
                 server.feed(frames)
         except Exception as e:
@@ -1225,7 +1225,7 @@ def parse_nmea_data():
         'altitude_msl': float(altitude_msl),
         'speed_over_ground': float(speed_mps),
         'heading': float(heading),
-        'visible_satellites': int(num_sats),
+        'satellites_used_in_fix': int(num_sats),
         'hdop': float(hdop),
         'fix_quality': fix_quality,
         'fix_status': fix_status,
@@ -1357,7 +1357,7 @@ def nav_to_pvt_data(nav):
         'altitude_msl': float(pvt.altitude_msl),
         'speed_over_ground': float(pvt.speed_over_ground),
         'heading': float(pvt.heading),
-        'visible_satellites': int(pvt.visible_satellites),
+        'satellites_used_in_fix': int(pvt.satellites_used_in_fix),
         'hdop': float(dop.horizontal),
         'fix_quality': fix_quality_map.get(pvt.fix_quality, "Unknown"),
         'fix_status': fix_status_map.get(pvt.fix_status, "Void"),
@@ -1812,7 +1812,7 @@ def ros2_nav_to_pvt_data(nav_msg):
         'altitude_msl': float(pvt.altitude_msl),
         'speed_over_ground': float(pvt.speed_over_ground),
         'heading': float(pvt.heading),
-        'visible_satellites': int(pvt.visible_satellites),
+        'satellites_used_in_fix': int(pvt.satellites_used_in_fix),
         'hdop': float(dop.horizontal),
         'fix_quality': fix_quality_map.get(pvt.fix_quality, "Unknown"),
         'fix_status': fix_status_map.get(pvt.fix_status, "Void"),

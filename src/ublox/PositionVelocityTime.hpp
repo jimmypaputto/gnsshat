@@ -5,6 +5,7 @@
 #ifndef POSITION_VELOCITY_TIME_HPP_
 #define POSITION_VELOCITY_TIME_HPP_
 
+#include "ECorrectionAge.hpp"
 #include "EFixQuality.hpp"
 #include "EFixStatus.hpp"
 #include "EFixType.hpp"
@@ -42,21 +43,26 @@ struct PositionVelocityTime
     UTC utc;
     Date date;
 
-    float altitude;
-    float altitudeMSL;
+    double altitude;
+    double altitudeMSL;
 
     double latitude;
     double longitude;
 
+    float velocityNorth;
+    float velocityEast;
+    float velocityDown;
     float speedOverGround;
     float speedAccuracy;
     float heading;
     float headingAccuracy;
 
-    uint8_t visibleSatellites;
+    uint8_t satellitesUsedInFix;
 
     float horizontalAccuracy;
     float verticalAccuracy;
+
+    ECorrectionAge lastCorrectionAge;
 };
 
 }  // JimmyPaputto

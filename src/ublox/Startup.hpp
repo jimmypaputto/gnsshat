@@ -38,9 +38,10 @@ protected:
 
     void rate2Registers(const uint16_t measurementRate_Hz);
     void timepulsePinConfig2Registers(const TimepulsePinConfig& tpc);
-    void baseConfig2Registers(const BaseConfig& baseConfig);
+    void baseConfig2Registers(const BaseConfig::Mode& baseMode);
     void constellationRtkCorrections2Registers(
-        std::optional<GnssConfig::Constellations> constellations);
+        std::optional<GnssConfig::Constellations> constellations,
+        ERtkCorrections eRtkCorrections);
     // Populates expectedConfigValues_ for every CFG-NAVSPG-INFIL_* key
     // present in the filters struct. Returns the list of keys that were
     // populated so the caller can hand them to configure().

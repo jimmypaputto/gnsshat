@@ -15,6 +15,7 @@
 #include <thread>
 #include <type_traits>
 
+#include "common/BlockingCalls.hpp"
 #include "common/ThreadingSignals.hpp"
 #include "ublox/GnssConfig.hpp"
 #include "ublox/NavigationStore.hpp"
@@ -126,20 +127,6 @@ public:
     }
 
 protected:
-    // Held for the whole of every call that can block, so that destruction
-    // can wait until such calls have left the instance.
-    class BlockingCall
-    {
-    public:
-        explicit BlockingCall(GnssHat& hat);
-        ~BlockingCall();
-        BlockingCall(const BlockingCall&) = delete;
-        BlockingCall& operator=(const BlockingCall&) = delete;
-
-    private:
-        GnssHat& hat_;
-    };
-
     EWaitResult waitFor(Notifier& notifier, std::chrono::milliseconds timeout);
     void warnTimepulseNotEnabled() const;
     // First step of every destructor in the hierarchy, before any member is
@@ -168,13 +155,9 @@ protected:
     GnssConfig config_;
 
     std::stop_source stopSource_;
+    BlockingCalls blockingCalls_;
     std::jthread ubloxThread_;
     std::atomic<bool> timepulseEnabled_{false};
-
-private:
-    std::mutex blockingCallsMtx_;
-    std::condition_variable blockingCallsCv_;
-    uint32_t blockingCalls_{0};
 };
 
 class GnssL1Hat : public GnssHat
@@ -238,7 +221,7 @@ public:
     std::optional<TimeMark> waitAndGetFreshTimeMark(
         std::stop_token stop) override
     {
-        BlockingCall call(*this);
+        BlockingCalls::Call call(blockingCalls_);
         if (!timeMarkNotifier_.wait(stopSource_.get_token(), stop))
             return std::nullopt;
         return navigationStore_.timeMark();
@@ -249,7 +232,7 @@ public:
         if (event != EHatEvent::TimeMark)
             return GnssHat::waitForEvent(event, timeout);
 
-        BlockingCall call(*this);
+        BlockingCalls::Call call(blockingCalls_);
         return waitFor(timeMarkNotifier_, timeout);
     }
 
@@ -264,6 +247,7 @@ class GnssL1L5TRtkHat : public GnssHat
 public:
     explicit GnssL1L5TRtkHat()
     :   GnssHat(std::make_unique<SpiDriver>()),
+        rtcm3Store_(rtkCorrectionsNotifier_),
         rtk_(nullptr)
     {}
 
@@ -277,10 +261,12 @@ public:
 
     bool start(const GnssConfig& config) override
     {
-        rtk_ = std::unique_ptr<IRtk>(RtkFactory::create(rtcm3Store_, config));
         const bool started = GnssHat::start<F9PStartup, F9PRun>(config);
-        if (!started)
-            rtk_.reset();
+        if (started)
+        {
+            rtk_ = std::unique_ptr<IRtk>(RtkFactory::create(rtcm3Store_,
+                config, stopSource_.get_token(), blockingCalls_));
+        }
         return started;
     }
 
@@ -294,6 +280,16 @@ public:
         return rtk_.get();
     }
 
+    EWaitResult waitForEvent(EHatEvent event,
+        std::chrono::milliseconds timeout) override
+    {
+        if (event != EHatEvent::RtkCorrections)
+            return GnssHat::waitForEvent(event, timeout);
+
+        BlockingCalls::Call call(blockingCalls_);
+        return waitFor(rtkCorrectionsNotifier_, timeout);
+    }
+
     SystemHealth systemHealth() const override
     {
         return navigationStore_.systemHealth();
@@ -305,6 +301,7 @@ public:
     }
 
 private:
+    Notifier rtkCorrectionsNotifier_;
     Rtcm3Store rtcm3Store_;
     std::unique_ptr<IRtk> rtk_;
 };
@@ -459,6 +456,12 @@ bool validateConfig(const GnssConfig& config)
 template<class StartupStrategy, class RunStrategy>
 bool GnssHat::start(const GnssConfig& config)
 {
+    if (ubloxThread_.joinable())
+    {
+        fprintf(stderr, "[GNSS] HAT already started; create a new instance "
+            "to change the config\r\n");
+        return false;
+    }
     if (stopSource_.stop_requested())
     {
         fprintf(stderr, "[GNSS] HAT is shut down; create a new instance\r\n");
@@ -551,7 +554,7 @@ bool GnssHat::start(const GnssConfig& config)
 std::optional<Navigation> GnssHat::waitAndGetFreshNavigation(
     std::stop_token stop)
 {
-    BlockingCall call(*this);
+    BlockingCalls::Call call(blockingCalls_);
     if (!navigationNotifier_.wait(stopSource_.get_token(), stop))
         return std::nullopt;
 
@@ -624,7 +627,7 @@ void GnssHat::warnTimepulseNotEnabled() const
 
 bool GnssHat::timepulse(std::stop_token stop)
 {
-    BlockingCall call(*this);
+    BlockingCalls::Call call(blockingCalls_);
     if (!timepulseEnabled_.load())
     {
         warnTimepulseNotEnabled();
@@ -697,7 +700,7 @@ void GnssHat::stopForwardForGpsd()
 
 void GnssHat::joinForwardForGpsd()
 {
-    BlockingCall call(*this);
+    BlockingCalls::Call call(blockingCalls_);
     std::shared_ptr<NmeaForwarder> forwarder;
     {
         std::lock_guard lock(nmeaForwarderMtx_);
@@ -739,7 +742,7 @@ EWaitResult GnssHat::waitFor(Notifier& notifier,
 EWaitResult GnssHat::waitForEvent(EHatEvent event,
     std::chrono::milliseconds timeout)
 {
-    BlockingCall call(*this);
+    BlockingCalls::Call call(blockingCalls_);
     switch (event)
     {
         case EHatEvent::Navigation:
@@ -755,6 +758,12 @@ EWaitResult GnssHat::waitForEvent(EHatEvent event,
             // Only the TIME HAT has a time mark input; this reports that.
             waitAndGetFreshTimeMark({});
             return EWaitResult::Stopped;
+        case EHatEvent::RtkCorrections:
+            fprintf(stderr,
+                "[GNSS] RTK corrections are not supported on %.*s. "
+                "Use L1/L5 GNSS RTK HAT.\r\n",
+                static_cast<int>(name().size()), name().data());
+            return EWaitResult::Stopped;
     }
     return EWaitResult::Stopped;
 }
@@ -768,22 +777,7 @@ void GnssHat::shutdown()
 void GnssHat::shutdownAndWaitForBlockingCalls()
 {
     shutdown();
-    std::unique_lock lock(blockingCallsMtx_);
-    blockingCallsCv_.wait(lock, [this] { return blockingCalls_ == 0; });
-}
-
-GnssHat::BlockingCall::BlockingCall(GnssHat& hat)
-:   hat_(hat)
-{
-    std::lock_guard lock(hat_.blockingCallsMtx_);
-    ++hat_.blockingCalls_;
-}
-
-GnssHat::BlockingCall::~BlockingCall()
-{
-    std::lock_guard lock(hat_.blockingCallsMtx_);
-    if (--hat_.blockingCalls_ == 0)
-        hat_.blockingCallsCv_.notify_all();
+    blockingCalls_.waitUntilNone();
 }
 
 void GnssHat::stopUbloxThread()
@@ -853,6 +847,41 @@ std::string eFixType2string(const EFixType e)
         return "GnssWithDeadReckoning";
     case EFixType::TimeOnlyFix:
         return "TimeOnlyFix";
+    default:
+        return "Unknown";
+    }
+}
+
+std::string correctionAge2string(const ECorrectionAge e)
+{
+    switch (e)
+    {
+    case ECorrectionAge::NotAvailable:
+        return "Not available";
+    case ECorrectionAge::Under1s:
+        return "0-1 s";
+    case ECorrectionAge::From1To2s:
+        return "1-2 s";
+    case ECorrectionAge::From2To5s:
+        return "2-5 s";
+    case ECorrectionAge::From5To10s:
+        return "5-10 s";
+    case ECorrectionAge::From10To15s:
+        return "10-15 s";
+    case ECorrectionAge::From15To20s:
+        return "15-20 s";
+    case ECorrectionAge::From20To30s:
+        return "20-30 s";
+    case ECorrectionAge::From30To45s:
+        return "30-45 s";
+    case ECorrectionAge::From45To60s:
+        return "45-60 s";
+    case ECorrectionAge::From60To90s:
+        return "60-90 s";
+    case ECorrectionAge::From90To120s:
+        return "90-120 s";
+    case ECorrectionAge::AtLeast120s:
+        return "120 s or more";
     default:
         return "Unknown";
     }

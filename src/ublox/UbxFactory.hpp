@@ -20,6 +20,7 @@
 #include "ubxmsg/UBX_NAV_DOP.hpp"
 #include "ubxmsg/UBX_NAV_EOE.hpp"
 #include "ubxmsg/UBX_NAV_GEOFENCE.hpp"
+#include "ubxmsg/UBX_NAV_HPPOSLLH.hpp"
 #include "ubxmsg/UBX_NAV_PVT.hpp"
 #include "ubxmsg/UBX_NAV_SAT.hpp"
 #include "ubxmsg/UBX_TIM_TM2.hpp"
@@ -51,6 +52,7 @@ private:
     ubxmsg::UBX_NAV_DOP navDop_;
     ubxmsg::UBX_NAV_EOE navEoe_;
     ubxmsg::UBX_NAV_GEOFENCE navGeofence_;
+    ubxmsg::UBX_NAV_HPPOSLLH navHpposllh_;
     ubxmsg::UBX_NAV_PVT navPvt_;
     ubxmsg::UBX_NAV_SAT navSat_;
     ubxmsg::UBX_TIM_TM2 timTm2_;

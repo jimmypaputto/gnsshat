@@ -266,11 +266,9 @@ enum class CFG_TMODE_MODE : uint8_t
     FIXED     = 2
 };
 
-void StartupBase::baseConfig2Registers(const BaseConfig& baseConfig)
+void StartupBase::baseConfig2Registers(const BaseConfig::Mode& baseMode)
 {
     auto& ecv = StartupBase::expectedConfigValues_;
-
-    const auto& baseMode = baseConfig.mode;
 
     if (std::holds_alternative<BaseConfig::SurveyIn>(baseMode))
     {
@@ -360,7 +358,8 @@ void StartupBase::baseConfig2Registers(const BaseConfig& baseConfig)
 }
 
 void StartupBase::constellationRtkCorrections2Registers(
-    std::optional<GnssConfig::Constellations> constellations)
+    std::optional<GnssConfig::Constellations> constellations,
+    ERtkCorrections eRtkCorrections)
 {
     using namespace UbxCfgKeys;
     auto& ecv = StartupBase::expectedConfigValues_;
@@ -368,16 +367,18 @@ void StartupBase::constellationRtkCorrections2Registers(
     if (constellations == std::nullopt)
         constellations = createDefaultsConstellations(EUbloxModule::F9P);
 
+    const bool full = eRtkCorrections == ERtkCorrections::Full;
+    const bool tiny = eRtkCorrections == ERtkCorrections::Tiny;
     const std::vector<std::pair<uint32_t, bool>> rtkCorrectionKeys = {
-        { CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, constellations->gps },
-        { CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, constellations->gps },
-        { CFG_MSGOUT_RTCM_3X_TYPE1084_UART2, constellations->glonass },
-        { CFG_MSGOUT_RTCM_3X_TYPE1087_UART2, constellations->glonass },
+        { CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, constellations->gps && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, constellations->gps && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1084_UART2, constellations->glonass && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1087_UART2, constellations->glonass && full },
         { CFG_MSGOUT_RTCM_3X_TYPE1230_UART2, constellations->glonass },
-        { CFG_MSGOUT_RTCM_3X_TYPE1094_UART2, constellations->galileo },
-        { CFG_MSGOUT_RTCM_3X_TYPE1097_UART2, constellations->galileo },
-        { CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, constellations->beidou },
-        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou }
+        { CFG_MSGOUT_RTCM_3X_TYPE1094_UART2, constellations->galileo && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1097_UART2, constellations->galileo && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, constellations->beidou && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou && full }
     };
 
     for (const auto& [key, enabled] : rtkCorrectionKeys)
@@ -705,11 +706,9 @@ bool M9NStartup::reconfigureCommPort()
     return result;
 }
 
-static std::vector<uint32_t> baseConfig2Keys(const BaseConfig& baseConfig)
+static std::vector<uint32_t> baseConfig2Keys(const BaseConfig::Mode& baseMode)
 {
     std::vector<uint32_t> tmodeKeys = { UbxCfgKeys::CFG_TMODE_MODE };
-
-    const auto& baseMode = baseConfig.mode;
 
     if (std::holds_alternative<BaseConfig::SurveyIn>(baseMode))
     {
@@ -1060,14 +1059,7 @@ bool StartupBase::configure(std::span<const uint32_t> keys)
 
             const auto got = configRegistry_.getStoredConfigValue(key);
             if (got != expected)
-            {
-                fprintf(
-                    stderr,
-                    "[Startup] Key 0x%08X value mismatch: got 0x%s, expected 0x%s\r\n",
-                    key, toHex(got).c_str(), toHex(expected).c_str()
-                );
                 mismatches.push_back({.key = key, .value = expected});
-            }
         }
 
         if (mismatches.empty())
@@ -1137,7 +1129,7 @@ F10TStartup::F10TStartup(ICommDriver& commDriver,
     if (config.timing.has_value() && config.timing->timeBase.has_value())
     {
         timeBaseEnabled_ = true;
-        baseConfig2Registers(config.timing->timeBase.value());
+        baseConfig2Registers(config.timing->timeBase->mode);
     }
     else
     {
@@ -1292,7 +1284,7 @@ bool F10TStartup::timeBaseStartup()
     if (!timing.has_value() || !timing->timeBase.has_value())
         return false;
 
-    const auto tmodeKeys = baseConfig2Keys(timing->timeBase.value());
+    const auto tmodeKeys = baseConfig2Keys(timing->timeBase->mode);
     const bool result = configure(tmodeKeys);
     if (!result)
     {
@@ -1319,6 +1311,7 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
     ecv[UbxCfgKeys::CFG_SPIOUTPROT_RTCM3X] = {0x00};
 
     ecv[UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_SPI] = {0x01};
+    ecv[UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI] = {0x01};
 
     if (config.rtk == std::nullopt)
     {
@@ -1336,8 +1329,9 @@ F9PStartup::F9PStartup(ICommDriver& commDriver,
         return;
     }
 
-    baseConfig2Registers(config.rtk->base.value());
-    constellationRtkCorrections2Registers(config.constellations);
+    baseConfig2Registers(config.rtk->base->mode);
+    constellationRtkCorrections2Registers(config.constellations,
+        config.rtk->base->corrections);
 }
 
 bool F9PStartup::execute()
@@ -1374,15 +1368,17 @@ bool F9PStartup::execute()
         return false;
     }
 
-    constexpr std::array<uint32_t, 1> monSysSpiKeys = {
-        UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_SPI
+    constexpr std::array<uint32_t, 2> f9pMsgoutSpiKeys = {
+        UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_SPI,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI
     };
-    result = configure(monSysSpiKeys);
+    result = configure(f9pMsgoutSpiKeys);
     if (!result)
     {
         fprintf(
             stderr,
-            "[Startup] UBX-MON-SYS SPI message output configuration failed\r\n"
+            "[Startup] UBX-MON-SYS and UBX-NAV-HPPOSLLH SPI message output "
+            "configuration failed\r\n"
         );
         return false;
     }
@@ -1452,7 +1448,7 @@ bool F9PStartup::rtkBaseStartup()
     if (!baseConfig.has_value())
         return false;
 
-    const auto tmodeKeys = baseConfig2Keys(baseConfig.value());
+    const auto tmodeKeys = baseConfig2Keys(baseConfig->mode);
     result = configure(tmodeKeys);
     if (!result)
         return false;

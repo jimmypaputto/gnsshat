@@ -15,6 +15,8 @@
 #include <sstream>
 #include <cstring>
 
+#include <grp.h>
+
 
 namespace JimmyPaputto
 {
@@ -186,8 +188,13 @@ bool NmeaForwarder::createVirtualTty()
     }
 
     ptyPath_ = slaveName;
-    chmod(slaveName, 0666);
-    chmod(devicePath_.c_str(), 0666);
+    const struct group* dialoutGroup = getgrnam("dialout");
+    const bool ownedByDialout = dialoutGroup != nullptr
+        && chown(slaveName, 0, dialoutGroup->gr_gid) == 0;
+    if (ownedByDialout)
+        chmod(slaveName, 0660);
+    else
+        chmod(slaveName, 0600);
 
     return true;
 }
@@ -309,30 +316,36 @@ std::string NmeaForwarder::generateNmeaGGA(const Navigation& navigation)
     std::string sentence = "GNGGA,";
     
     sentence += NmeaTime::time(navigation.pvt) + ",";
-    
-    sentence += formatLatitude(navigation.pvt.latitude) + ",";
-    sentence += (navigation.pvt.latitude >= 0 ? "N," : "S,");
-    
-    sentence += formatLongitude(navigation.pvt.longitude) + ",";
-    sentence += (navigation.pvt.longitude >= 0 ? "E," : "W,");
 
-    const int quality = static_cast<int>(navigation.pvt.fixQuality);
+    const bool fix = navigation.pvt.fixStatus == EFixStatus::Active;
+    sentence += fix ? formatPosition(navigation.pvt) : ",,,,";
+
+    const int quality = fix ? static_cast<int>(navigation.pvt.fixQuality) : 0;
     sentence += std::to_string(quality) + ",";
 
-    sentence += std::to_string(navigation.pvt.visibleSatellites) + ",";
+    sentence += std::to_string(navigation.pvt.satellitesUsedInFix) + ",";
 
     oss.str("");
     oss << std::fixed << std::setprecision(1) << navigation.dop.horizontal;
     sentence += oss.str() + ",";
- 
-    oss.str("");
-    oss << std::fixed << std::setprecision(1) << navigation.pvt.altitudeMSL;
-    sentence += oss.str() + ",M,";
 
-    const float geoidSep = navigation.pvt.altitude - navigation.pvt.altitudeMSL;
-    oss.str("");
-    oss << std::fixed << std::setprecision(1) << geoidSep;
-    sentence += oss.str() + ",M,,";
+    if (fix)
+    {
+        oss.str("");
+        oss << std::fixed << std::setprecision(1)
+            << navigation.pvt.altitudeMSL;
+        sentence += oss.str() + ",M,";
+
+        const float geoidSep =
+            navigation.pvt.altitude - navigation.pvt.altitudeMSL;
+        oss.str("");
+        oss << std::fixed << std::setprecision(1) << geoidSep;
+        sentence += oss.str() + ",M,,";
+    }
+    else
+    {
+        sentence += ",,,,,";
+    }
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";
@@ -345,26 +358,29 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
     std::string sentence = "GNRMC,";
 
     sentence += NmeaTime::time(navigation.pvt) + ",";
-    sentence += (navigation.pvt.fixStatus == EFixStatus::Active ? "A," : "V,");
 
-    sentence += formatLatitude(navigation.pvt.latitude) + ",";
-    sentence += (navigation.pvt.latitude >= 0 ? "N," : "S,");
+    const bool fix = navigation.pvt.fixStatus == EFixStatus::Active;
+    sentence += fix ? "A," : "V,";
 
-    sentence += formatLongitude(navigation.pvt.longitude) + ",";
-    sentence += (navigation.pvt.longitude >= 0 ? "E," : "W,");
+    if (fix)
+    {
+        sentence += formatPosition(navigation.pvt);
 
-    // Speed m/s to knots
-    // 1 m/s = 1.94384 knots
-    constexpr float knotsConversionFactor = 1.94384f;
-    const float speedKnots =
-        navigation.pvt.speedOverGround * knotsConversionFactor;
-    oss.str("");
-    oss << std::fixed << std::setprecision(1) << speedKnots;
-    sentence += oss.str() + ",";
+        constexpr float knotsConversionFactor = 1.94384f;
+        const float speedKnots =
+            navigation.pvt.speedOverGround * knotsConversionFactor;
+        oss.str("");
+        oss << std::fixed << std::setprecision(1) << speedKnots;
+        sentence += oss.str() + ",";
 
-    oss.str("");
-    oss << std::fixed << std::setprecision(1) << navigation.pvt.heading;
-    sentence += oss.str() + ",";
+        oss.str("");
+        oss << std::fixed << std::setprecision(1) << navigation.pvt.heading;
+        sentence += oss.str() + ",";
+    }
+    else
+    {
+        sentence += ",,,,,,";
+    }
 
     sentence += NmeaTime::rmcDate(navigation.pvt) + ",,,";
 
@@ -556,6 +572,13 @@ std::string NmeaForwarder::calculateNmeaChecksum(const std::string& sentence)
     oss << std::hex << std::uppercase << std::setfill('0')
         << std::setw(2) << (int)checksum;
     return oss.str();
+}
+
+std::string NmeaForwarder::formatPosition(const PositionVelocityTime& pvt)
+{
+    return formatLatitude(pvt.latitude) + (pvt.latitude >= 0 ? ",N," : ",S,")
+        + formatLongitude(pvt.longitude)
+        + (pvt.longitude >= 0 ? ",E," : ",W,");
 }
 
 std::string NmeaForwarder::formatLatitude(const double lat)

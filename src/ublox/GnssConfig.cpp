@@ -249,7 +249,7 @@ bool checkTiming(const std::optional<TimingConfig>& timing)
 
     if (timing->timeBase.has_value())
     {
-        return checkBaseConfig(timing->timeBase.value());
+        return checkBaseConfig(timing->timeBase->mode);
     }
 
     return true;
@@ -274,7 +274,7 @@ bool checkRtk(const std::optional<RtkConfig>& rtk)
                 );
                 return false;
             }
-            return checkBaseConfig(rtk->base.value());
+            return checkBaseConfig(rtk->base->mode);
 
         case ERtkMode::Rover:
             if (rtk->base.has_value())

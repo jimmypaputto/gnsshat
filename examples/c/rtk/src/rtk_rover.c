@@ -48,8 +48,8 @@ jp_gnss_gnss_config_t create_config()
 
 /*
  * Forwards the RTCM3 frames received from the NTRIP client since the last
- * epoch to the receiver via jp_gnss_rtk_apply_corrections(). Called once per
- * navigation epoch from main, so no extra thread has to be stopped.
+ * epoch to the receiver via jp_gnss_rtk_rover_apply_corrections(). Called
+ * once per navigation epoch from main, so no extra thread has to be stopped.
  */
 static void apply_corrections(jp_gnss_hat_t* gnss,
     jp_gnss_ntrip_client_t* client)
@@ -58,7 +58,7 @@ static void apply_corrections(jp_gnss_hat_t* gnss,
     uint32_t count = jp_gnss_ntrip_client_receive(client, &frames);
     if (count > 0 && frames)
     {
-        jp_gnss_rtk_apply_corrections(gnss, frames, count);
+        jp_gnss_rtk_rover_apply_corrections(gnss, frames, count);
         jp_gnss_ntrip_client_free_frames(frames, count);
     }
 }
@@ -158,12 +158,15 @@ int main(int argc, char* argv[])
     {
         apply_corrections(gnss, client);
 
-        printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d\r\n",
+        printf("[%s] %s (%s)  %.6f, %.6f  alt=%.1fm  sats=%d  "
+            "correction age=%s\r\n",
             jp_gnss_utc_time_iso8601(&navigation.pvt),
             jp_gnss_fix_quality_to_string(navigation.pvt.fix_quality),
             jp_gnss_fix_type_to_string(navigation.pvt.fix_type),
             navigation.pvt.latitude, navigation.pvt.longitude,
-            navigation.pvt.altitude, navigation.pvt.visible_satellites
+            navigation.pvt.altitude, navigation.pvt.satellites_used_in_fix,
+            jp_gnss_correction_age_to_string(
+                navigation.pvt.last_correction_age)
         );
     }
 

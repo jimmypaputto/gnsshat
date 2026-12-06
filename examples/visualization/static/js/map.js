@@ -1367,7 +1367,7 @@ function updateGPSData(data) {
     
     // Update status bar
     document.getElementById('fix-status').textContent = pvt.fix_status;
-    document.getElementById('satellites').textContent = pvt.visible_satellites;
+    document.getElementById('satellites').textContent = pvt.satellites_used_in_fix;
     
     // Update data table
     updateDataField('data-utc-time', pvt.utc_time);
@@ -1376,7 +1376,7 @@ function updateGPSData(data) {
     updateDataField('data-fix-quality', pvt.fix_quality);
     updateDataField('data-fix-status', pvt.fix_status);
     updateDataField('data-fix-type', pvt.fix_type);
-    updateDataField('data-satellites', pvt.visible_satellites);
+    updateDataField('data-satellites', pvt.satellites_used_in_fix);
     updateDataField('data-latitude', `${pvt.latitude.toFixed(7)}°`);
     updateDataField('data-longitude', `${pvt.longitude.toFixed(7)}°`);
     updateDataField('data-altitude-msl', `${pvt.altitude_msl.toFixed(1)} m`);

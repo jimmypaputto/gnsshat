@@ -11,10 +11,8 @@
 namespace JimmyPaputto
 {
 
-bool checkBaseConfig(const BaseConfig& baseConfig)
+bool checkBaseConfig(const BaseConfig::Mode& mode)
 {
-    const auto& mode = baseConfig.mode;
-
     if (std::holds_alternative<BaseConfig::SurveyIn>(mode))
     {
         const auto& surveyIn = std::get<BaseConfig::SurveyIn>(mode);

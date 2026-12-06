@@ -25,6 +25,8 @@ add_executable(GnssHatTests
     TestNotifier.cpp
     TestThreadingSignals.cpp
     TestTimepulse.cpp
+    TestUartDriver.cpp
+    TestNmeaForwarder.cpp
 )
 set_target_properties(GnssHatTests PROPERTIES OUTPUT_NAME gnsshat-tests)
 

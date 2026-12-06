@@ -20,10 +20,13 @@ void print_navigation_data(const jp_gnss_navigation_t* nav)
         jp_gnss_fix_status_to_string(nav->pvt.fix_status));
     printf("\tFix Type: %s\r\n",
         jp_gnss_fix_type_to_string(nav->pvt.fix_type));
-    printf("\tVisible Satellites: %d\n", nav->pvt.visible_satellites);
+    printf("\tSatellites used in fix: %d\n", nav->pvt.satellites_used_in_fix);
     printf("\tLatitude: %.6f°\n", nav->pvt.latitude);
     printf("\tLongitude: %.6f°\n", nav->pvt.longitude);
     printf("\tAltitude: %.2f m\n", nav->pvt.altitude);
+    printf("\tVelocity N/E/D: %.3f / %.3f / %.3f m/s\n",
+        nav->pvt.velocity_north, nav->pvt.velocity_east,
+        nav->pvt.velocity_down);
     printf("\tTime: %s\n", jp_gnss_utc_time_iso8601(&nav->pvt));
     printf("\tTime accuracy: %d nanoseconds\n", nav->pvt.utc.accuracy);
     printf("\tDate valid: %s\n", nav->pvt.date.valid ? "true" : "false");

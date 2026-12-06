@@ -115,10 +115,10 @@ The build tree provides the installed `jimmypaputto/` include layout, so `#inclu
 ### Build/First run troubleshooting
 
 ```sh
-[UART] Failed to open UART device: No such file or directory
-[UART] Cannot init epoll - UART not initialized
+[UART] Failed to open UART device /dev/ttyAMA0
+open: No such file or directory
 ```
-It likely means that UART on the rpi is disabled/busy or configured differently. You might want to enable it for development use via raspi-config if you're using hat that requires it.
+It likely means that UART on the rpi is disabled/busy or configured differently, and the process ends there. You might want to enable it for development use via raspi-config if you're using hat that requires it: the TIME HAT always, the RTK HAT only with an RTK configuration.
 
 ```sh
 src/common/GpioInterruptLine.cpp:162:9: error: ‘gpiod_edge_event_buffer_free’ was not declared in this scope; did you mean ‘gpiod_edge_event_buffer’?
@@ -193,7 +193,7 @@ auto main() -> int
     {
         printf("%.6f, %.6f  alt=%.1fm  sats=%d\n",
             nav->pvt.latitude, nav->pvt.longitude,
-            nav->pvt.altitude, nav->pvt.visibleSatellites);
+            nav->pvt.altitude, nav->pvt.satellitesUsedInFix);
     }
 
     signalsInterrupt.join();
@@ -284,7 +284,7 @@ int main(void)
     {
         printf("%.6f, %.6f  alt=%.1fm  sats=%d\n",
             nav.pvt.latitude, nav.pvt.longitude,
-            nav.pvt.altitude, nav.pvt.visible_satellites);
+            nav.pvt.altitude, nav.pvt.satellites_used_in_fix);
     }
 
     pthread_join(signals_interrupt, NULL);
@@ -302,7 +302,7 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 | Method | Description |
 |--------|-------------|
 | `IGnssHat::create()` | Factory -- detects HAT and returns the right implementation; terminates the process on an unknown HAT (check `Hat::detectProduct()` first) |
-| `start(config)` | Configure the u-blox module and start data acquisition |
+| `start(config)` | Configure the u-blox module and start data acquisition. Once per instance: a second call returns `false`, so create a new instance to change the configuration |
 | `name()` | HAT name (e.g. `"L1 GNSS HAT"`) |
 | `waitAndGetFreshNavigation(stop = {})` | Block until new data arrives; `std::nullopt` once the wait is stopped (see below) |
 | `navigation()` | Return last known `Navigation` immediately |
@@ -316,7 +316,7 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 | `startForwardForGpsd()` / `stopForwardForGpsd()` | NMEA forwarding to virtual serial port for gpsd |
 | `joinForwardForGpsd()` | Block until forwarding is stopped (`stopForwardForGpsd()`, `shutdown()`, destruction) |
 | `getGpsdDevicePath()` | Virtual serial port path (for gpsd config), empty while forwarding is off |
-| `waitForEvent(event, timeout)` | Block until the next `EHatEvent` for at most `timeout`; `EWaitResult` says `Ready`, `Timeout` or `Stopped`. For code with work to do between waits; read the data with `navigation()` / `timeMark()` |
+| `waitForEvent(event, timeout)` | Block until the next `EHatEvent` for at most `timeout`; `EWaitResult` says `Ready`, `Timeout` or `Stopped`. For code with work to do between waits; read the data with `navigation()` / `timeMark()` / `rtk()->base()->getCorrections()` |
 | `shutdown()` | Stop every wait and gpsd forwarding of this instance for good; thread-safe, not async-signal-safe |
 
 A wait is stopped in three ways, and a loop on it then ends:
@@ -348,7 +348,7 @@ HAT detection helpers in `JimmyPaputto::Hat`: `detectProduct()` (returns the HAT
 
 ### C
 
-Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat_` (lifecycle/navigation) or `jp_gnss_` (config helpers, string converters). See the C example above and the header for the full list.
+Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat_` (lifecycle/navigation), `jp_gnss_rtk_base_` / `jp_gnss_rtk_rover_` (the C++ `rtk()->base()` / `rtk()->rover()`; `jp_gnss_rtk_has_base()` and `jp_gnss_rtk_has_rover()` tell which one the HAT has) or `jp_gnss_` (config helpers, string converters). See the C example above and the header for the full list.
 
 ### Python
 
@@ -364,7 +364,7 @@ Include `<jimmypaputto/GnssHat.h>`. All functions are prefixed with `jp_gnss_hat
 | `dynamicModel` | `EDynamicModel` | Receiver motion model (Portable, Stationary, Pedestrian, Automotive, Sea, Airborne1G/2G/4G, Wrist, Bike, Mower, Escooter) |
 | `timepulsePinConfig` | `TimepulsePinConfig` | Time pulse output on GPIO 5: enable/disable, frequency, pulse width (0.0--0.99), polarity, optional separate pulse config when no fix |
 | `geofencing` | `optional` | Up to 4 geofences (lat, lon, radius), confidence level (0--5 sigma), optional PIO pin polarity. **Not supported on TIME HAT** |
-| `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA). **Only for RTK HAT** |
+| `rtk` | `optional` | RTK mode (Base or Rover). Base supports Survey-In or Fixed Position (ECEF/LLA); its `corrections` picks the RTCM3 set the base sends: `ERtkCorrections::Full` (MSM7, default) or `Tiny` (MSM4). **Only for RTK HAT** |
 | `timing` | `optional` | Timing configuration for TIME HAT. Contains `enableTimeMark` (bool, enable UBX-TIM-TM2) and optional `timeBase` (Survey-In or Fixed Position for improved time accuracy). **Only for TIME HAT** |
 | `constellations` | `optional` | Satellite systems the receiver uses: `gps`, `galileo`, `beidou`, `glonass`, `qzss`, `sbas` (bools, all `true` by default). Not set: all the systems of the HAT. See [Constellations](#constellations) |
 
@@ -417,13 +417,19 @@ QZSS and SBAS do not change the limit. A combination that is not in the table ha
 
 | Field | Source UBX Message | Contents |
 |-------|-------------------|----------|
-| `pvt` | UBX-NAV-PVT | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), speed, heading, accuracy estimates, visible satellites, UTC time (with the signed `nano` fraction) & date |
+| `pvt` | UBX-NAV-PVT (+ UBX-NAV-HPPOSLLH on the RTK HAT) | Epoch GPS time of week (`iTOW`), fix quality/status/type, latitude, longitude, altitude (ellipsoid & MSL), velocity north/east/down, speed, heading, accuracy estimates, number of satellites used in the fix, UTC time (with the signed `nano` fraction) & date, age of the last RTK correction (NEO-F9P only) |
 | `dop` | UBX-NAV-DOP | Geometric, position, time, vertical, horizontal, northing, easting DOP |
-| `satellites` | UBX-NAV-SAT | Per-satellite info (up to 64): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag |
+| `satellites` | UBX-NAV-SAT | Per-satellite info (up to 255): constellation, SV ID, C/N0, elevation, azimuth, signal quality, health, used-in-fix flag |
 | `rfBlocks` | UBX-MON-RF | Per-RF-band (up to 2): jamming state, antenna status/power, noise, AGC, I/Q imbalance |
 | `geofencing` | UBX-NAV-GEOFENCE | Combined and per-fence state (Unknown/Inside/Outside), geofence config readback |
 
-A fresh `Navigation` is reported once the receiver has sent every message of the epoch (it ends each epoch with UBX-NAV-EOE).
+A fresh `Navigation` is reported once the receiver has sent every message of the epoch (it ends each epoch with UBX-NAV-EOE). Until then `navigation()` returns the previous whole epoch, never a mix of two. `rfBlocks` and `rfBlocksSpectrumData` (UBX-MON-RF, UBX-MON-SPAN) are not part of an epoch and appear with the epoch that follows them.
+
+On the RTK HAT, latitude, longitude, both altitudes and the horizontal and vertical accuracy come from UBX-NAV-HPPOSLLH of the same epoch, with a resolution of 1e-9° and 0.1 mm. When that message is missing or marks the position invalid, the UBX-NAV-PVT values (1e-7°, 1 mm) stay. `altitude` and `altitudeMSL` are `double`.
+
+`pvt.date.valid` and `pvt.utc.valid` say whether the date and the time of day can be trusted, not only whether the receiver has some value. `utc.valid` requires the time to be valid and fully resolved (no remaining ambiguity of whole seconds). On a receiver that reports confirmation (UBX-NAV-PVT `confirmedAvai`), both also require the date or time to be confirmed by a second, independent source. After a cold start this takes from a few seconds to a few minutes, and until then the receiver can report a wrong date.
+
+`pvt.lastCorrectionAge` is the age of the last correction applied, in the ranges u-blox reports (`ECorrectionAge`). Without corrections it is `ECorrectionAge::NotAvailable`.
 
 Full field documentation is in the C++ headers: [`Navigation.hpp`](src/ublox/Navigation.hpp), [`PositionVelocityTime.hpp`](src/ublox/PositionVelocityTime.hpp), [`DilutionOverPrecision.hpp`](src/ublox/DilutionOverPrecision.hpp), [`SatelliteInfo.hpp`](src/ublox/SatelliteInfo.hpp), [`RFBlock.hpp`](src/ublox/RFBlock.hpp), [`Geofencing.hpp`](src/ublox/Geofencing.hpp).
 
@@ -438,10 +444,14 @@ The RTK HAT (NEO-F9P) supports centimeter-level positioning. Access RTK function
 **Base station** - configure Survey-In (auto-determine position) or Fixed Position (known ECEF/LLA coordinates), then retrieve RTCM3 corrections:
 
 ```cpp
-auto corrections = hat->rtk()->base()->getTinyCorrections();  // compact set (M4M)
-auto corrections = hat->rtk()->base()->getFullCorrections();  // full set (M7M)
-auto frame = hat->rtk()->base()->getRtcm3Frame(1077);         // specific message
+const IBase* base = hat->rtk()->base();
+while (const auto corrections = base->waitAndGetFreshCorrections())  // each epoch
+    caster.feed(*corrections);
+auto corrections = base->getCorrections();  // newest epoch, no wait
+auto frame = base->getRtcm3Frame(1077);     // newest frame of one type
 ```
+
+`RtkBaseConfig::corrections` decides what the base sends: `ERtkCorrections::Full` (default) enables the MSM7 messages (1077, 1087, 1097, 1127) and `ERtkCorrections::Tiny` the MSM4 messages (1074, 1084, 1094, 1124), each only for the constellations in use, always together with 1005 (base position) and, with GLONASS, 1230. The corrections come as whole epochs: the receiver marks the last MSM message of an epoch (multiple message bit 0), and the epoch is handed out with the 1005 and 1230 frames that arrived with it. `getCorrections()` returns the newest complete epoch; a newer one replaces it, older epochs are not kept. `waitAndGetFreshCorrections(stop = {})` blocks until the next epoch and is stopped like the waits of `IGnssHat` (`std::nullopt`).
 
 **Rover** - inject corrections received from a base station:
 
@@ -472,7 +482,7 @@ GnssConfig config {
     .rtk = std::nullopt,
     .timing = TimingConfig {
         .enableTimeMark = false,
-        .timeBase = BaseConfig {
+        .timeBase = TimeBaseConfig {
             .mode = BaseConfig::SurveyIn {
                 .minimumObservationTime_s = 120,
                 .requiredPositionAccuracy_m = 50.0
@@ -528,7 +538,7 @@ The u-blox module outputs a configurable pulse signal on GPIO 5. Use `enableTime
 
 ### GPSD Integration
 
-The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
+The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. Like a serial port, the TTY belongs to root and the `dialout` group with mode 0660 (0600 where there is no `dialout` group), so gpsd reads it as a member of `dialout`. As in the receiver's own NMEA, uncertain data is left out: until the fix GGA and RMC have empty position, altitude, speed and course fields (GGA quality 0), and the time and date fields stay empty until `utc.valid` and `date.valid`. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
 
 **USB shortcut (L1 HAT & RTK HAT):** The L1 GNSS HAT and L1/L5 RTK HAT have an exposed USB port connected directly to the u-blox module. Plug a USB cable from the HAT to the Raspberry Pi and the module appears as `/dev/ttyACM0` - gpsd can read it directly without the bridge daemon or the library. This is the simplest way to get gpsd running on these two HATs.
 
@@ -569,13 +579,13 @@ journalctl -u gnsshat-rtk-base -f
 
 ## Architecture
 
-The library is multi-threaded. All navigation data access is mutex-protected, so any number of threads can call `navigation()` concurrently. Each epoch, however, wakes only one waiting thread: a fresh-data notification is consumed by the call that receives it, so threads blocked in `waitAndGetFreshNavigation()` (or `waitForEvent()`) at the same time split the epochs between them. Let one thread wait for fresh data and have the others read `navigation()`. The same holds for `waitAndGetFreshTimeMark()` and `timepulse()`. gpsd forwarding does not take epochs from your thread. Thread safety covers the operations documented above, not arbitrary concurrent configuration or lifecycle changes. The data flow is event-driven (GPIO interrupts on SPI HATs, epoll on UART HAT) with no busy-wait loops.
+The library is multi-threaded. All navigation data access is mutex-protected, so any number of threads can call `navigation()` concurrently. Each epoch, however, wakes only one waiting thread: a fresh-data notification is consumed by the call that receives it, so threads blocked in `waitAndGetFreshNavigation()` (or `waitForEvent()`) at the same time split the epochs between them. Let one thread wait for fresh data and have the others read `navigation()`. The same holds for `waitAndGetFreshTimeMark()`, `waitAndGetFreshCorrections()` and `timepulse()`. gpsd forwarding does not take epochs from your thread. Thread safety covers the operations documented above, not arbitrary concurrent configuration or lifecycle changes. The data flow is event-driven (GPIO interrupts on SPI HATs, epoll on UART HAT) with no busy-wait loops.
 
 | HAT | Threads | Data Flow |
 |-----|---------|-----------|
 | L1 (SPI) | Up to 5 | TxReady interrupt (GPIO 17) wakes SPI reader, parser updates navigation, notifies your thread |
 | L1/L5 TIME (UART) | Up to 4 | epoll on UART, parser updates navigation, notifies your thread |
-| L1/L5 RTK (SPI+UART) | Up to 6 | Same as L1 for navigation + dedicated UART thread for RTCM3 corrections |
+| L1/L5 RTK (SPI+UART) | Up to 6 | Same as L1 for navigation + dedicated UART thread for RTCM3 corrections (UART opened only with an RTK configuration) |
 
 Optional threads: timepulse interrupt (GPIO 5), NMEA forwarder for gpsd.
 

@@ -48,7 +48,7 @@ struct SatelliteInfo
     bool ephAvail = {};
     bool almAvail = {};
 
-    static constexpr uint8_t maxNumberOfSatellites = 64;
+    static constexpr uint8_t maxNumberOfSatellites = 255;
 };
 
 }  // JimmyPaputto

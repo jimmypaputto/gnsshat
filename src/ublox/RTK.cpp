@@ -5,8 +5,6 @@
 #include "RTK.hpp"
 #include "RtkFactory.hpp"
 
-#include <array>
-
 
 namespace JimmyPaputto
 {
@@ -14,21 +12,19 @@ namespace JimmyPaputto
 class Base : public IBase
 {
 public:
-    explicit Base(const Rtcm3Store& rtcm3Store);
+    explicit Base(Rtcm3Store& rtcm3Store, std::stop_token hatStop,
+        BlockingCalls& blockingCalls);
     ~Base() override = default;
 
-    std::vector<std::vector<uint8_t>> getFullCorrections() override;
-    std::vector<std::vector<uint8_t>> getTinyCorrections() override;
-    std::vector<uint8_t> getRtcm3Frame(const uint16_t id) override;
+    std::vector<std::vector<uint8_t>> getCorrections() const override;
+    std::optional<std::vector<std::vector<uint8_t>>>
+        waitAndGetFreshCorrections(std::stop_token stop) const override;
+    std::vector<uint8_t> getRtcm3Frame(const uint16_t id) const override;
 
 private:
-    const std::array<uint16_t, 6> tinyCorrectionIds = {
-        1005, 1074, 1084, 1094, 1124, 1230
-    };
-    const std::array<uint16_t, 6> fullCorrectionIds = {
-        1005, 1077, 1087, 1097, 1127, 1230
-    };
-    const Rtcm3Store& rtcm3Store_;
+    Rtcm3Store& rtcm3Store_;
+    std::stop_token hatStop_;
+    BlockingCalls& blockingCalls_;
 };
 
 class Rover : public IRover
@@ -47,7 +43,8 @@ private:
 class Rtk : public IRtk
 {
 public:
-    Rtk(Rtcm3Store& rtcm3Store, const GnssConfig& config);
+    Rtk(Rtcm3Store& rtcm3Store, const GnssConfig& config,
+        std::stop_token hatStop, BlockingCalls& blockingCalls);
     ~Rtk() override = default;
 
     IBase* base() override;
@@ -58,27 +55,35 @@ private:
     std::unique_ptr<IRover> rover_;
 };
 
-IRtk* RtkFactory::create(Rtcm3Store& rtcm3Store, const GnssConfig& config)
+IRtk* RtkFactory::create(Rtcm3Store& rtcm3Store, const GnssConfig& config,
+    std::stop_token hatStop, BlockingCalls& blockingCalls)
 {
-    return new Rtk(rtcm3Store, config);
+    return new Rtk(rtcm3Store, config, hatStop, blockingCalls);
 }
 
-Base::Base(const Rtcm3Store& rtcm3Store)
-:   rtcm3Store_(rtcm3Store)
+Base::Base(Rtcm3Store& rtcm3Store, std::stop_token hatStop,
+    BlockingCalls& blockingCalls)
+:   rtcm3Store_(rtcm3Store),
+    hatStop_(hatStop),
+    blockingCalls_(blockingCalls)
 {
 }
 
-std::vector<std::vector<uint8_t>> Base::getFullCorrections()
+std::vector<std::vector<uint8_t>> Base::getCorrections() const
 {
-    return rtcm3Store_.getFrames(fullCorrectionIds);
+    return rtcm3Store_.corrections();
 }
 
-std::vector<std::vector<uint8_t>> Base::getTinyCorrections()
+std::optional<std::vector<std::vector<uint8_t>>>
+    Base::waitAndGetFreshCorrections(std::stop_token stop) const
 {
-    return rtcm3Store_.getFrames(tinyCorrectionIds);
+    BlockingCalls::Call call(blockingCalls_);
+    if (!rtcm3Store_.waitForCorrections(hatStop_, stop))
+        return std::nullopt;
+    return rtcm3Store_.corrections();
 }
 
-std::vector<uint8_t> Base::getRtcm3Frame(const uint16_t id)
+std::vector<uint8_t> Base::getRtcm3Frame(const uint16_t id) const
 {
     return rtcm3Store_.getFrame(id);
 }
@@ -94,7 +99,8 @@ void Rover::applyCorrections(
     rtcm3Store_.updateFramesAndNotify(corrections);
 }
 
-Rtk::Rtk(Rtcm3Store& rtcm3Store, const GnssConfig& config)
+Rtk::Rtk(Rtcm3Store& rtcm3Store, const GnssConfig& config,
+    std::stop_token hatStop, BlockingCalls& blockingCalls)
 :   base_(nullptr),
     rover_(nullptr)
 {
@@ -103,7 +109,7 @@ Rtk::Rtk(Rtcm3Store& rtcm3Store, const GnssConfig& config)
 
     if (config.rtk->mode == ERtkMode::Base)
     {
-        base_ = std::make_unique<Base>(rtcm3Store);
+        base_ = std::make_unique<Base>(rtcm3Store, hatStop, blockingCalls);
     }
     else if (config.rtk->mode == ERtkMode::Rover)
     {

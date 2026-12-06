@@ -69,6 +69,7 @@ jp_gnss_gnss_config_t create_survey_in_config()
     config.rtk.base.base_mode = JP_GNSS_BASE_MODE_SURVEY_IN;
     config.rtk.base.survey_in.minimum_observation_time_s = 120;
     config.rtk.base.survey_in.required_position_accuracy_m = 50.0;
+    config.rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }
@@ -99,6 +100,7 @@ jp_gnss_gnss_config_t create_fixed_position_lla_config()
     config.rtk.base.fixed_position.lla.longitude_deg = 21.008055556;
     config.rtk.base.fixed_position.lla.height_m      = 110.0;
     config.rtk.base.fixed_position.position_accuracy_m = 0.5;
+    config.rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }
@@ -129,6 +131,7 @@ jp_gnss_gnss_config_t create_fixed_position_ecef_config()
     config.rtk.base.fixed_position.ecef.y_m = 1409547.654;
     config.rtk.base.fixed_position.ecef.z_m = 5049982.321;
     config.rtk.base.fixed_position.position_accuracy_m = 0.5;
+    config.rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
 
     return config;
 }
@@ -225,42 +228,39 @@ int main(int argc, char* argv[])
     while (jp_gnss_hat_wait_and_get_fresh_navigation(gnss, &navigation))
     {
         const char* time_str = jp_gnss_utc_time_iso8601(&navigation.pvt);
-        const char* fix_type_str =
-            jp_gnss_fix_type_to_string(navigation.pvt.fix_type);
-
-        if (navigation.pvt.fix_type != JP_GNSS_FIX_TYPE_TIME_ONLY_FIX)
-        {
-            printf("[%s] Fix type: %s, waiting for TimeOnlyFix for RTK Base\r\n",
-                time_str, fix_type_str);
-        }
-        else
+        if (navigation.pvt.fix_type == JP_GNSS_FIX_TYPE_TIME_ONLY_FIX)
         {
             printf("[%s] RTK Base ready with TimeOnlyFix\r\n", time_str);
-
-            jp_gnss_rtk_corrections_t* corrections =
-                jp_gnss_rtk_get_full_corrections(gnss);
-            if (corrections && corrections->count > 0)
-            {
-                for (uint32_t i = 0; i < corrections->count; ++i)
-                {
-                    print_rtcm3_frame(&corrections->frames[i]);
-                }
-
-                jp_gnss_ntrip_caster_feed(
-                    caster, corrections->frames, corrections->count);
-                jp_gnss_ntrip_caster_update_position(
-                    caster,
-                    navigation.pvt.latitude,
-                    navigation.pvt.longitude);
-
-                uint32_t clients =
-                    jp_gnss_ntrip_caster_client_count(caster);
-                if (clients > 0)
-                    printf("[%s] Broadcasting to %u client(s)\r\n",
-                        time_str, clients);
-            }
-            jp_gnss_rtk_corrections_free(corrections);
+            break;
         }
+
+        printf("[%s] Fix type: %s, waiting for TimeOnlyFix for RTK Base\r\n",
+            time_str, jp_gnss_fix_type_to_string(navigation.pvt.fix_type));
+    }
+
+    jp_gnss_rtk_corrections_t* corrections;
+    while ((corrections =
+        jp_gnss_rtk_base_wait_and_get_fresh_corrections(gnss)))
+    {
+        jp_gnss_hat_get_navigation(gnss, &navigation);
+        const char* time_str = jp_gnss_utc_time_iso8601(&navigation.pvt);
+        for (uint32_t i = 0; i < corrections->count; ++i)
+        {
+            print_rtcm3_frame(&corrections->frames[i]);
+        }
+
+        jp_gnss_ntrip_caster_feed(
+            caster, corrections->frames, corrections->count);
+        jp_gnss_ntrip_caster_update_position(
+            caster,
+            navigation.pvt.latitude,
+            navigation.pvt.longitude);
+        jp_gnss_rtk_corrections_free(corrections);
+
+        uint32_t clients = jp_gnss_ntrip_caster_client_count(caster);
+        if (clients > 0)
+            printf("[%s] Broadcasting to %u client(s)\r\n",
+                time_str, clients);
     }
 
     pthread_join(signals_interrupt, NULL);

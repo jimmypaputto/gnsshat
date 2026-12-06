@@ -18,7 +18,7 @@ extern "C" {
 
 #define UBLOX_MAX_GEOFENCES  4
 #define UBLOX_MAX_RF_BLOCKS  2
-#define UBLOX_MAX_SATELLITES 64
+#define UBLOX_MAX_SATELLITES 255
 #define UBLOX_SPECTRUM_BINS  256
 
 typedef enum
@@ -63,6 +63,23 @@ typedef enum
     JP_GNSS_FIX_TYPE_GNSS_WITH_DEAD_RECKONING = 0x04,
     JP_GNSS_FIX_TYPE_TIME_ONLY_FIX            = 0x05
 } jp_gnss_fix_type_t;
+
+typedef enum
+{
+    JP_GNSS_CORRECTION_AGE_NOT_AVAILABLE     = 0,
+    JP_GNSS_CORRECTION_AGE_UNDER_1_S         = 1,
+    JP_GNSS_CORRECTION_AGE_FROM_1_TO_2_S     = 2,
+    JP_GNSS_CORRECTION_AGE_FROM_2_TO_5_S     = 3,
+    JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S    = 4,
+    JP_GNSS_CORRECTION_AGE_FROM_10_TO_15_S   = 5,
+    JP_GNSS_CORRECTION_AGE_FROM_15_TO_20_S   = 6,
+    JP_GNSS_CORRECTION_AGE_FROM_20_TO_30_S   = 7,
+    JP_GNSS_CORRECTION_AGE_FROM_30_TO_45_S   = 8,
+    JP_GNSS_CORRECTION_AGE_FROM_45_TO_60_S   = 9,
+    JP_GNSS_CORRECTION_AGE_FROM_60_TO_90_S   = 10,
+    JP_GNSS_CORRECTION_AGE_FROM_90_TO_120_S  = 11,
+    JP_GNSS_CORRECTION_AGE_AT_LEAST_120_S    = 12
+} jp_gnss_correction_age_t;
 
 typedef enum
 {
@@ -210,21 +227,26 @@ typedef struct
     jp_gnss_utc_time_t utc;
     jp_gnss_date_t date;
 
-    float altitude;
-    float altitude_msl;
+    double altitude;
+    double altitude_msl;
 
     double latitude;
     double longitude;
 
+    float velocity_north;
+    float velocity_east;
+    float velocity_down;
     float speed_over_ground;
     float speed_accuracy;
     float heading;
     float heading_accuracy;
 
-    uint8_t visible_satellites;
+    uint8_t satellites_used_in_fix;
 
     float horizontal_accuracy;
     float vertical_accuracy;
+
+    jp_gnss_correction_age_t last_correction_age;
 } jp_gnss_position_velocity_time_t;
 
 typedef struct
@@ -319,6 +341,12 @@ typedef enum
 
 typedef enum
 {
+    JP_GNSS_RTK_CORRECTIONS_FULL = 0x00,
+    JP_GNSS_RTK_CORRECTIONS_TINY = 0x01
+} jp_gnss_rtk_corrections_set_t;
+
+typedef enum
+{
     JP_GNSS_BASE_MODE_SURVEY_IN      = 0x00,
     JP_GNSS_BASE_MODE_FIXED_POSITION = 0x01
 } jp_gnss_base_mode_t;
@@ -362,20 +390,28 @@ typedef struct
     jp_gnss_base_mode_t base_mode;
     jp_gnss_survey_in_t survey_in;
     jp_gnss_fixed_position_t fixed_position;
-} jp_gnss_base_config_t;
+} jp_gnss_time_base_config_t;
+
+typedef struct
+{
+    jp_gnss_base_mode_t base_mode;
+    jp_gnss_survey_in_t survey_in;
+    jp_gnss_fixed_position_t fixed_position;
+    jp_gnss_rtk_corrections_set_t corrections;
+} jp_gnss_rtk_base_config_t;
 
 typedef struct
 {
     jp_gnss_rtk_mode_t mode;
     bool has_base_config;
-    jp_gnss_base_config_t base;
+    jp_gnss_rtk_base_config_t base;
 } jp_gnss_rtk_config_t;
 
 typedef struct
 {
     bool enable_time_mark;
     bool has_time_base;
-    jp_gnss_base_config_t time_base;
+    jp_gnss_time_base_config_t time_base;
 } jp_gnss_timing_config_t;
 
 /*
@@ -565,7 +601,8 @@ typedef enum
 {
     JP_GNSS_HAT_EVENT_NAVIGATION = 0,
     JP_GNSS_HAT_EVENT_TIME_MARK  = 1,
-    JP_GNSS_HAT_EVENT_TIMEPULSE  = 2
+    JP_GNSS_HAT_EVENT_TIMEPULSE  = 2,
+    JP_GNSS_HAT_EVENT_RTK_CORRECTIONS = 3
 } jp_gnss_hat_event_t;
 
 typedef enum
@@ -621,9 +658,9 @@ bool jp_gnss_hat_timepulse(jp_gnss_hat_t* hat);
 /* Blocks until the next `event` like the waits above, but for at most
  * `timeout_ms`, for code that has work to do between waits, e.g. a language
  * binding running signal handlers. READY: read the data with
- * jp_gnss_hat_get_navigation() or jp_gnss_hat_get_time_mark(). STOPPED: the
- * event will never come, in the same cases in which the waits above return
- * false. */
+ * jp_gnss_hat_get_navigation(), jp_gnss_hat_get_time_mark() or
+ * jp_gnss_rtk_base_get_corrections(). STOPPED: the event will never come, in
+ * the same cases in which the waits above return false. */
 jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     jp_gnss_hat_event_t event, uint32_t timeout_ms);
 
@@ -641,16 +678,23 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config);
 bool jp_gnss_gnss_config_add_geofence(jp_gnss_gnss_config_t* config,
     jp_gnss_geofence_t geofence);
 
-/* NULL when the HAT is not an RTK base (no RTK or rover mode); count is 0
- * while the base has no corrections yet. Free with
+bool jp_gnss_hat_has_rtk(jp_gnss_hat_t* hat);
+bool jp_gnss_rtk_has_base(jp_gnss_hat_t* hat);
+bool jp_gnss_rtk_has_rover(jp_gnss_hat_t* hat);
+
+/* The newest complete epoch of corrections. NULL when the HAT is not an RTK
+ * base; count is 0 while the base has no corrections yet. Free with
  * jp_gnss_rtk_corrections_free(). */
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_full_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_get_corrections(
     jp_gnss_hat_t* hat);
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_tiny_corrections(
+/* Blocks until the base completes the next epoch of corrections; NULL when
+ * the HAT is not an RTK base or the waits are stopped. Free with
+ * jp_gnss_rtk_corrections_free(). */
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat);
-jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
+jp_gnss_rtcm3_frame_t* jp_gnss_rtk_base_get_rtcm3_frame(jp_gnss_hat_t* hat,
     uint16_t id);
-bool jp_gnss_rtk_apply_corrections(jp_gnss_hat_t* hat,
+bool jp_gnss_rtk_rover_apply_corrections(jp_gnss_hat_t* hat,
     const jp_gnss_rtcm3_frame_t* frames, uint32_t count);
 void jp_gnss_rtk_corrections_free(jp_gnss_rtk_corrections_t* corrections);
 void jp_gnss_rtcm3_frame_free(jp_gnss_rtcm3_frame_t* frame);
@@ -658,6 +702,7 @@ void jp_gnss_rtcm3_frame_free(jp_gnss_rtcm3_frame_t* frame);
 const char* jp_gnss_fix_quality_to_string(jp_gnss_fix_quality_t quality);
 const char* jp_gnss_fix_status_to_string(jp_gnss_fix_status_t status);
 const char* jp_gnss_fix_type_to_string(jp_gnss_fix_type_t type);
+const char* jp_gnss_correction_age_to_string(jp_gnss_correction_age_t age);
 const char* jp_gnss_jamming_state_to_string(jp_gnss_jamming_state_t state);
 const char* jp_gnss_antenna_status_to_string(jp_gnss_antenna_status_t status);
 const char* jp_gnss_antenna_power_to_string(jp_gnss_antenna_power_t power);

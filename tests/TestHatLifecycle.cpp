@@ -87,6 +87,30 @@ TEST(HatLifecycle, NewInstanceStartsClean)
 }
 
 // Requires a real HAT, so it only runs with GNSSHAT_HW_TESTS set.
+TEST(HatLifecycle, SecondStartIsRejectedAndKeepsTheRunningOne)
+{
+    if (!hardwareTestsEnabled())
+        GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
+
+    const std::string product = Hat::detectProduct();
+    if (product.empty())
+        GTEST_SKIP() << "no HAT detected";
+
+    auto config = configWithTwoGeofences();
+    config.geofencing = std::nullopt;
+    if (product == "L1/L5 GNSS RTK HAT")
+        config.rtk = RtkConfig { .mode = ERtkMode::Rover };
+
+    std::unique_ptr<IGnssHat> hat(IGnssHat::create());
+    ASSERT_TRUE(hat->start(config));
+    IRtk* const rtk = hat->rtk();
+
+    EXPECT_FALSE(hat->start(config));
+    EXPECT_EQ(hat->rtk(), rtk);
+    EXPECT_TRUE(hat->waitAndGetFreshNavigation());
+}
+
+// Requires a real HAT, so it only runs with GNSSHAT_HW_TESTS set.
 TEST(HatLifecycle, DeleteWakesBlockedThreads)
 {
     if (!hardwareTestsEnabled())

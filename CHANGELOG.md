@@ -15,8 +15,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Visualization app: the Configuration tab has a Constellations section, and
   the rate field shows the limit for the HAT and the chosen constellations. In
   `ros2` mode it needs a node whose `GnssConfig` carries the constellations
+- The velocity was reported only as ground speed and heading, without its
+  north, east and down components. `PositionVelocityTime` now has
+  `velocityNorth`, `velocityEast` and `velocityDown` in m/s (C and Python
+  `velocity_north`, `velocity_east`, `velocity_down`)
+- An RTK rover could not tell how old the corrections in its solution were.
+  `lastCorrectionAge` (`ECorrectionAge`; C and Python
+  `last_correction_age`) gives the age range that UBX-NAV-PVT reports, and
+  `NotAvailable` without corrections
+- On the RTK HAT the position had only the 1e-7° and 1 mm resolution of
+  UBX-NAV-PVT, coarser than an RTK fix. The library now enables
+  UBX-NAV-HPPOSLLH and takes latitude, longitude, altitudes and accuracies
+  from it, so `altitude` and `altitudeMSL` are `double` in C++ and C
+- An RTK base sent the MSM4 and the MSM7 messages together, twice the data a
+  rover needs. `RtkBaseConfig::corrections` picks one set, `ERtkCorrections::Full`
+  (MSM7, default) or `Tiny` (MSM4), sent with 1005 and 1230; C, Python and
+  `gnsshat-rtk-base` take it as `corrections` of the base
+- Base corrections were the newest frame of each message type, so a read
+  could mix two epochs and a polling loop could repeat or skip one. Frames now
+  form whole epochs by the MSM multiple message bit, and
+  `rtk()->base()->waitAndGetFreshCorrections()` (C
+  `jp_gnss_rtk_base_wait_and_get_fresh_corrections()`, Python
+  `hat.rtk.base.wait_and_get_fresh_corrections()`) waits for the next one
 
 ### Changed
+- `BaseConfig` served both the RTK base and the TIME HAT time base, which has
+  no corrections to send. `RtkConfig::base` is now `RtkBaseConfig` and
+  `TimingConfig::timeBase` is `TimeBaseConfig`; both keep the survey-in or
+  fixed position in `mode` (`BaseConfig::Mode`) and only `RtkBaseConfig` has
+  `corrections` (in C `jp_gnss_rtk_base_config_t` and
+  `jp_gnss_time_base_config_t`)
+- `IBase` could not be used through a `const` pointer, although reading the
+  corrections does not change the base. `getCorrections()`,
+  `waitAndGetFreshCorrections()` and `getRtcm3Frame()` are now `const`
+- The enum fields of the Python navigation data, `TimeMark` and `SystemHealth`
+  were plain integers, so their name needed a call such as
+  `gnsshat.FixType(nav.pvt.fix_type).name`. They now return members of the
+  matching `IntEnum` (`nav.pvt.fix_type.name`), which still compare equal to
+  integers
+- The C and Python RTK calls were made on the HAT, while C++ has them on
+  `rtk()->base()` and `rtk()->rover()`. C names now carry the part
+  (`jp_gnss_rtk_base_*`, `jp_gnss_rtk_rover_apply_corrections()`, checked with
+  `jp_gnss_hat_has_rtk()`, `jp_gnss_rtk_has_base()` and
+  `jp_gnss_rtk_has_rover()`), and Python has `hat.rtk.base` and
+  `hat.rtk.rover`, `None` when the HAT does not have them
 - `start()` rejects a measurement rate above the limit that the u-blox data
   sheet gives for the module and the constellations in use. With all of them
   it is 25 Hz on the L1 HAT, 7 Hz on the RTK HAT and 8 Hz on the TIME HAT
@@ -26,8 +68,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `checkMeasurementRate()` takes the u-blox module (`EUbloxModule`), the
   constellations and the RTK config besides the rate. The limit depends on all
   of them, so one call checks the whole rule
+- `visibleSatellites` (C and Python `visible_satellites`) held the number of
+  satellites used in the navigation solution, not of the visible ones. It is
+  now `satellitesUsedInFix` (`satellites_used_in_fix`)
+- The RTK HAT opened `/dev/ttyAMA0` also without RTK, and a UART that failed
+  to open or set up left the library running without it. The UART is now
+  opened only with an RTK configuration, and an error there ends the process
+  with `std::terminate()`
+- The virtual serial port for gpsd was open to every local user, who could
+  feed false NMEA to gpsd and chrony. It now belongs to root and the `dialout`
+  group with mode 0660, or 0600 where there is no `dialout` group
+- NMEA for gpsd had a position, altitude, speed and course without a fix, and
+  after a cold start a time and date that could still be wrong. GGA and RMC
+  now leave those fields empty until the fix, as the receiver's own NMEA does,
+  and time and date wait for the stricter `utc.valid` and `date.valid`
+- `start()` logged every configuration key that differed from the receiver as
+  a value mismatch, which looked like an error on a module's first
+  configuration. These lines are gone; a failed verification is still logged
+
+### Removed
+- `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
+  counterparts, each returned one set while the base sent both. They are
+  replaced by `getCorrections()` (C `jp_gnss_rtk_base_get_corrections()`,
+  Python `hat.rtk.base.get_corrections()`), which returns the newest whole
+  epoch
 
 ### Fixed
+- `navigation()` called while an epoch was arriving could return the new
+  NAV-PVT and NAV-DOP together with the satellites of the previous epoch.
+  Messages now go to a working copy that is published whole on NAV-EOE, and
+  MON-RF and MON-SPAN appear with the next epoch
+- `date.valid` and `utc.valid` were true as soon as the receiver had a date or
+  time, which after a cold start could still be wrong. They now also require
+  a fully resolved time and, when the receiver reports confirmation, a
+  confirmed date and time
 - The wait for the restart of the GNSS part of the receiver came only on the
   RTK HAT and not right after the change that needs it. It now follows every
   change of the signal configuration, on all HATs
@@ -40,6 +114,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Choice of the constellations the receiver uses, in C++
   (`GnssConfig::constellations`), C (`has_constellations`) and Python
   (`constellations`). Not set, it turns on all the systems of the HAT
+- C and Python cut the satellite list at 64 entries without a warning, so
+  under a crowded sky the last systems of NAV-SAT, GLONASS first, went missing.
+  They now carry all 255 entries that C++ does (`UBLOX_MAX_SATELLITES`,
+  `MAX_SATELLITES`), which changes the size of `jp_gnss_navigation_t`
+- An RTK rover lost the part of an RTCM frame that did not fit into the UART
+  transmit buffer, and the receiver rejected the cut frame. Writes to the UART
+  now wait for room in the buffer until the whole frame is sent
+- A second `start()` replaced the objects that the running reader thread was
+  using, and on the RTK HAT also the `IBase`/`IRover` that the user held. It
+  now returns `false` with a message; create a new instance to change the
+  configuration
+- A false UBX or RTCM 3 header with a bad checksum made the parser skip the
+  length it declared, so the real frames inside it were lost. The search now
+  resumes one byte after such a header, and an RTCM 3 header with its reserved
+  bits set is not taken for a frame
 
 ## [2.1.0] - 2026-12-03
 

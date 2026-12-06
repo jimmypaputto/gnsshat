@@ -58,6 +58,7 @@ def main():
                     'minimum_observation_time_s': 120,
                     'required_position_accuracy_m': 50.0,
                 },
+                'corrections': gnsshat.RtkCorrections.FULL,
             },
         },
     }
@@ -94,11 +95,11 @@ def main():
               f'/{args.mountpoint}')
 
         # ── Main loop: forward corrections ──────────────────────────────
+        rtk_base = hat.rtk.base
         try:
-            while hat.wait_and_get_fresh_navigation() is not None:
-                corrections = hat.rtk_get_full_corrections()  # [] until ready
-                if corrections:
-                    server.feed(corrections)
+            while (corrections :=
+                   rtk_base.wait_and_get_fresh_corrections()) is not None:
+                server.feed(corrections)
         finally:
             stats = server.get_stats()
             print(f'\nSession stats: {stats["bytes_tx"]} bytes TX, '
