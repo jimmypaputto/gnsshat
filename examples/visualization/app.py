@@ -142,6 +142,8 @@ from flask import Flask, render_template, jsonify, request, send_from_directory
 from flask_socketio import SocketIO, emit
 from geopy.distance import geodesic
 
+from gpsd_monitor import GpsdMonitor, device_target, gpsd_control
+
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'gnss-visualization-secret'
 # Disable static-file caching: this is a development/demo dashboard, and
@@ -346,6 +348,15 @@ server_state = {
     'config': None,              # Last-used server parameters
     'ros2_entity': None,         # Subscription to the corrections (ros2 mode)
 }
+
+# NMEA forwarding for gpsd (native mode)
+gpsd_forward_state = {
+    'wanted': False,
+    'device': None,
+    'gpsd': None,     # result of adding the device to gpsd
+    'error': None,
+}
+gpsd_monitor = None
 
 
 # Log level names matching ENtripLogLevel / jp_ntrip_log_level_t
@@ -2449,6 +2460,8 @@ def handle_disconnect():
             _ntrip_clients -= 1
     _connected_sids.discard(request.sid)
     _ros2_stop_viewing(request.sid)
+    if gpsd_monitor is not None:
+        gpsd_monitor.view(request.sid, False)
     print(f"Client disconnected")
 
 
@@ -2506,6 +2519,95 @@ def _ros2_stop_viewing(sid):
     except Exception as e:
         if gps_state.get('ros2_topics') is not None:  # else: the app is ending
             print(f"Topic viewer: {e}")
+
+
+# ─── gpsd tab (native mode) ─────────────────────────────────────────────────
+
+def _gpsd_forward_status():
+    device = gpsd_forward_state['device']
+    return {
+        'root': os.geteuid() == 0,
+        'wanted': gpsd_forward_state['wanted'],
+        'device': device,
+        'pty': device_target(device) if device else None,
+        'gpsd': gpsd_forward_state['gpsd'],
+        'error': gpsd_forward_state['error'],
+    }
+
+
+def _gpsd_forward(enabled):
+    """Start or stop forwarding on the current HAT; returns an error or None."""
+    hat = gps_state['hat']
+    device = gpsd_forward_state['device']
+    gpsd_forward_state['device'] = None
+    gpsd_forward_state['gpsd'] = None
+    if hat is None:
+        return 'GnssHat is not running'
+    if not enabled:
+        if device:
+            gpsd_control('-', device)
+        hat.stop_forward_for_gpsd()
+        return None
+    if not hat.get_gpsd_device_path():
+        try:
+            hat.start_forward_for_gpsd()
+        except RuntimeError as e:
+            if os.geteuid() != 0:
+                return f'{e}: run the app as root'
+            return f'{e}, see the app log'
+    device = hat.get_gpsd_device_path()
+    gpsd_forward_state['device'] = device
+    gpsd_control('-', device)
+    gpsd_forward_state['gpsd'] = gpsd_control('+', device) or 'added to gpsd'
+    return None
+
+
+def _gpsd_restore_forward():
+    """A new GnssHat starts without forwarding: start it again if it was on."""
+    if not gpsd_forward_state['wanted']:
+        gpsd_forward_state['device'] = None
+        gpsd_forward_state['gpsd'] = None
+        return
+    error = _gpsd_forward(True)
+    gpsd_forward_state['error'] = error
+    if error:
+        gpsd_forward_state['wanted'] = False
+        print(f"gpsd forwarding not restored: {error}")
+
+
+def _gpsd_publish(payload, sids):
+    payload['forward'] = _gpsd_forward_status()
+    for sid in sids:
+        _safe_emit('gpsd_tick', payload, namespace='/', to=sid)
+
+
+@app.route('/api/gpsd/forward', methods=['POST'])
+def api_gpsd_forward():
+    """Start ({"enabled": true}) or stop NMEA forwarding for gpsd."""
+    if RUN_MODE != 'native':
+        return jsonify({'error': 'gpsd forwarding only available in native mode'}), 400
+    data = request.get_json(silent=True) or {}
+    enabled = bool(data.get('enabled'))
+    with gps_state['config_lock']:
+        error = _gpsd_forward(enabled)
+        gpsd_forward_state['wanted'] = enabled and error is None
+        gpsd_forward_state['error'] = error
+        status = _gpsd_forward_status()
+    if error:
+        return jsonify(dict(status, error=error)), 500
+    return jsonify(status)
+
+
+@socketio.on('gpsd_view')
+def handle_gpsd_view(on):
+    """Send `gpsd_tick` to this browser tab while it shows the gpsd tab."""
+    if gpsd_monitor is None:
+        return {'error': 'gpsd tab only available in native mode'}
+    sid = request.sid
+    gpsd_monitor.view(sid, bool(on))
+    if sid not in _connected_sids:
+        gpsd_monitor.view(sid, False)
+    return {'forward': _gpsd_forward_status()}
 
 
 # ─── NTRIP Client API (RTK HAT only) ────────────────────────────────────────
@@ -2989,6 +3091,8 @@ def api_set_config():
             if gps_state['hat']:
                 del gps_state['hat']
                 gps_state['hat'] = None
+                gpsd_forward_state['device'] = None
+                gpsd_forward_state['gpsd'] = None
 
             # 3. Create new hat
             _safe_emit('config_progress', {'step': 'create', 'message': 'Creating new GnssHat object...'}, namespace='/')
@@ -3017,6 +3121,7 @@ def api_set_config():
             # 6. Success — save state and restart reader
             _safe_emit('config_progress', {'step': 'reader', 'message': 'Starting GNSS reader thread...'}, namespace='/')
             gps_state['hat'] = hat
+            _gpsd_restore_forward()
             gps_state['current_config'] = config
             gps_state['reference_position'] = None  # Reset so map re-calibrates
 
@@ -3044,6 +3149,7 @@ def api_set_config():
                     old_cfg = gps_state['current_config'] or create_default_config()
                     if hat.start(old_cfg):
                         gps_state['hat'] = hat
+                        _gpsd_restore_forward()
                         gps_state['running'] = True
                         gps_state['thread'] = _native_threading.Thread(target=native_reader_thread, daemon=True)
                         gps_state['thread'].start()
@@ -3186,6 +3292,7 @@ def start_gps_native():
         gps_state['hat'] = hat
         gps_state['hat_name'] = hat_name
         gps_state['current_config'] = config
+        _gpsd_restore_forward()
 
         # Time marks come from the HAT's external EXTINT input
         timing = config.get('timing')
@@ -3333,6 +3440,9 @@ if __name__ == '__main__':
     if not start_gps():
         print("Failed to initialize GPS. Exiting.")
         sys.exit(1)
+
+    if RUN_MODE == 'native':
+        gpsd_monitor = GpsdMonitor(_gpsd_publish)
     
     try:
         print("\nStarting web server...")

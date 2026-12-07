@@ -149,6 +149,16 @@ In `ros2` mode the app runs NTRIP itself (`ntrip.py`, plain Python) and exchange
 
 Passwords are never sent back to the browser, so after reloading the page type them in again before you reconnect.
 
+### gpsd (native, experimental)
+
+The **gpsd** tab is experimental: it may change or behave unexpectedly. It turns NMEA forwarding for gpsd on and off and shows what gpsd and chrony make of it:
+
+- **Start forward NMEA for gpsd** — `start_forward_for_gpsd()` on the app's HAT: `/dev/jimmypaputto/gnss` gets GGA, RMC, GSA, GSV, GST and ZDA once a second, as from `jpgnss2gpsd-bridge`. Creating the device needs root, so the switch works only when the app runs with `sudo`. It is off after start, and it comes back after **Send Config**, which creates a new HAT object. Each start adds the device to a running gpsd through its control socket (`/run/gpsd.sock`, as `gpsdctl add` does): gpsd frees a device that is missing when it starts and keeps reading the old PTY after the forwarder made a new one
+- **gpsd** — read from gpsd on `127.0.0.1:2947` as `cgps` and `gpsmon` read it: devices, TPV (fix, time, position, 95% errors), SKY (satellites used and seen, DOP), the last NMEA sentences gpsd received, and the offsets of PPS and of the NMEA time (TOFF) against the system clock over the last 20 minutes
+- **chrony** — `chronyc tracking`, `sources` and `sourcestats`
+
+The app does not configure or start gpsd. Start gpsd yourself, see [gpsd-integration](../gpsd-integration/README.md#configure-gpsd); started after forwarding, it reads the device only from `DEVICES` in `/etc/default/gpsd` or after the switch is turned off and on. The tab warns when gpsd does not read the device. Do not install the gpsd override from `configure_gpsd.sh` here: it makes gpsd start `jpgnss2gpsd-bridge`, which would take the HAT from the app. gpsd and chrony are read only while the tab is open.
+
 ### Other
 
 - **Reset Origin** — resets the reference point to the current position (button in the status bar)
@@ -163,6 +173,7 @@ Visualization/
 ├── app.py                 # Flask server + data source logic
 ├── ntrip.py               # NTRIP client, caster and server of ros2 mode (plain Python)
 ├── ros2_topics.py         # Topics tab: topic list and messages (ros2 mode)
+├── gpsd_monitor.py        # gpsd tab: gpsd JSON client and chronyc (native mode)
 ├── requirements.txt       # Python dependencies
 ├── res/
 │   └── NazwaStos.svg      # Logo
@@ -172,6 +183,7 @@ Visualization/
 │   └── js/
 │       ├── map.js         # Relative map, sky view, RF analyzer, app wiring
 │       ├── altitude.js    # Altitude tape (vertical one-axis altimeter)
+│       ├── gpsd.js        # gpsd tab (native mode)
 │       └── topics.js      # Topics tab (ros2 mode)
 └── templates/
     └── index.html          # HTML template (Jinja2, conditional rendering by mode)

@@ -378,6 +378,9 @@
                         {% if mode in ['native', 'ros2'] and hat_name == 'L1/L5 GNSS RTK HAT' %}
                         <button class="data-tab" data-dtab="ntrip">📡 NTRIP</button>
                         {% endif %}
+                        {% if mode == 'native' %}
+                        <button class="data-tab" data-dtab="gpsd">⏱️ gpsd <span class="cfg-experimental" title="This feature is experimental and may change or behave unexpectedly.">experimental</span></button>
+                        {% endif %}
                     </div>
                     <button type="button" class="data-tab-nav" id="data-tab-next" aria-label="Next tab">›</button>
                     {% else %}
@@ -1364,6 +1367,165 @@
                 </div>
                 {% endif %}
 
+                {% if mode == 'native' %}
+                <!-- gpsd pane: NMEA forwarding, gpsd and chrony status -->
+                <div id="gpsd-pane" class="data-pane" style="display:none;">
+                    <div class="config-form">
+
+                        <fieldset class="cfg-section">
+                            <legend>📤 NMEA forwarding <span class="cfg-experimental" title="This feature is experimental and may change or behave unexpectedly.">experimental</span></legend>
+                            <div class="cfg-row">
+                                <label for="gpsd-forward">Start forward NMEA for gpsd</label>
+                                <label class="gpsd-switch">
+                                    <input type="checkbox" id="gpsd-forward">
+                                    <span class="gpsd-switch-slider"></span>
+                                </label>
+                            </div>
+                            <div class="cfg-row">
+                                <label>Device</label>
+                                <span class="gpsd-value" id="gpsd-fwd-device">—</span>
+                            </div>
+                            <div class="cfg-row">
+                                <label>gpsd</label>
+                                <span class="gpsd-value" id="gpsd-fwd-gpsd">—</span>
+                            </div>
+                            <p class="gpsd-message" id="gpsd-fwd-message" hidden></p>
+                            <p class="cfg-hint">
+                                The forwarder writes GGA, RMC, GSA, GSV, GST and ZDA once a second to a
+                                virtual serial port. Each start (also after Send Config, which makes a new
+                                port) adds the device to a running gpsd, as <code>gpsdctl add</code> does.
+                                gpsd itself is started outside this app (<code>sudo systemctl start gpsd</code>);
+                                started later, it reads the device only from <code>DEVICES</code> in
+                                <code>/etc/default/gpsd</code>, or after the switch is turned off and on. Do not
+                                let gpsd start <code>jpgnss2gpsd-bridge</code>: the bridge would take the HAT
+                                from this app.
+                            </p>
+                        </fieldset>
+
+                        <fieldset class="cfg-section">
+                            <legend>🛰️ gpsd</legend>
+                            <div class="cfg-row">
+                                <label>Status</label>
+                                <span id="gpsd-status" class="ntrip-status-badge disconnected">Waiting…</span>
+                            </div>
+                            <p class="gpsd-message" id="gpsd-device-message" hidden></p>
+                            <table class="data-table gpsd-table">
+                                <tbody id="gpsd-devices"></tbody>
+                            </table>
+                            <div class="data-content two-columns gpsd-columns">
+                                <div class="data-column">
+                                    <table class="data-table">
+                                        <tbody>
+                                            <tr class="section-header"><td colspan="2">📍 TPV</td></tr>
+                                            <tr><td class="data-label">Fix</td><td class="data-value" id="gpsd-tpv-mode">—</td></tr>
+                                            <tr><td class="data-label">Date</td><td class="data-value" id="gpsd-tpv-date">—</td></tr>
+                                            <tr><td class="data-label">Time</td><td class="data-value" id="gpsd-tpv-time">—</td></tr>
+                                            <tr><td class="data-label">Latitude</td><td class="data-value" id="gpsd-tpv-lat">—</td></tr>
+                                            <tr><td class="data-label">Longitude</td><td class="data-value" id="gpsd-tpv-lon">—</td></tr>
+                                            <tr><td class="data-label">Altitude HAE</td><td class="data-value" id="gpsd-tpv-alt-hae">—</td></tr>
+                                            <tr><td class="data-label">Altitude MSL</td><td class="data-value" id="gpsd-tpv-alt-msl">—</td></tr>
+                                            <tr><td class="data-label">Speed</td><td class="data-value" id="gpsd-tpv-speed">—</td></tr>
+                                            <tr><td class="data-label">Track</td><td class="data-value" id="gpsd-tpv-track">—</td></tr>
+                                            <tr><td class="data-label">Climb</td><td class="data-value" id="gpsd-tpv-climb">—</td></tr>
+                                            <tr><td class="data-label">Leap seconds</td><td class="data-value" id="gpsd-tpv-leap">—</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="data-column">
+                                    <table class="data-table">
+                                        <tbody>
+                                            <tr class="section-header"><td colspan="2">🎯 Errors (95%)</td></tr>
+                                            <tr><td class="data-label">Horizontal</td><td class="data-value" id="gpsd-tpv-eph">—</td></tr>
+                                            <tr><td class="data-label">Latitude</td><td class="data-value" id="gpsd-tpv-epy">—</td></tr>
+                                            <tr><td class="data-label">Longitude</td><td class="data-value" id="gpsd-tpv-epx">—</td></tr>
+                                            <tr><td class="data-label">Vertical</td><td class="data-value" id="gpsd-tpv-epv">—</td></tr>
+                                            <tr><td class="data-label">Time</td><td class="data-value" id="gpsd-tpv-ept">—</td></tr>
+                                            <tr><td class="data-label">Speed</td><td class="data-value" id="gpsd-tpv-eps">—</td></tr>
+                                            <tr class="section-header"><td colspan="2">🛰️ SKY</td></tr>
+                                            <tr><td class="data-label">Used / Seen</td><td class="data-value" id="gpsd-sky-sats">—</td></tr>
+                                            <tr><td class="data-label">Constellations</td><td class="data-value data-value-wrap" id="gpsd-sky-gnss">—</td></tr>
+                                            <tr><td class="data-label">HDOP</td><td class="data-value" id="gpsd-sky-hdop">—</td></tr>
+                                            <tr><td class="data-label">VDOP</td><td class="data-value" id="gpsd-sky-vdop">—</td></tr>
+                                            <tr><td class="data-label">PDOP</td><td class="data-value" id="gpsd-sky-pdop">—</td></tr>
+                                            <tr><td class="data-label">TDOP</td><td class="data-value" id="gpsd-sky-tdop">—</td></tr>
+                                            <tr><td class="data-label">GDOP</td><td class="data-value" id="gpsd-sky-gdop">—</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="cfg-section">
+                            <legend>⏱️ Time offsets (GPS − system clock)</legend>
+                            <div class="gpsd-offset">
+                                <div class="gpsd-offset-head">
+                                    <span>PPS <span class="gpsd-offset-device" id="gpsd-pps-device"></span></span>
+                                    <span class="gpsd-value" id="gpsd-pps-value">no PPS from gpsd</span>
+                                </div>
+                                <canvas id="gpsd-pps-chart" class="gpsd-chart" height="110"
+                                        aria-label="PPS offset over the last 20 minutes"></canvas>
+                            </div>
+                            <div class="gpsd-offset">
+                                <div class="gpsd-offset-head">
+                                    <span>TOFF (NMEA time) <span class="gpsd-offset-device" id="gpsd-toff-device"></span></span>
+                                    <span class="gpsd-value" id="gpsd-toff-value">no TOFF from gpsd</span>
+                                </div>
+                                <canvas id="gpsd-toff-chart" class="gpsd-chart" height="110"
+                                        aria-label="NMEA time offset over the last 20 minutes"></canvas>
+                            </div>
+                            <p class="cfg-hint">
+                                One sample per second, last 20 minutes. TOFF is the time in the NMEA sentences
+                                against the moment gpsd read them, so it includes the serial latency. PPS needs
+                                the kernel PPS device (<code>/dev/pps0</code>) in gpsd&#39;s <code>DEVICES</code>.
+                            </p>
+                        </fieldset>
+
+                        <fieldset class="cfg-section">
+                            <legend>📜 NMEA from gpsd</legend>
+                            <div class="cfg-row">
+                                <label>Last sentences gpsd received</label>
+                                <button type="button" id="gpsd-nmea-pause" class="cfg-btn cfg-btn-secondary cfg-btn-inline">⏸ Pause</button>
+                            </div>
+                            <pre class="gpsd-nmea" id="gpsd-nmea"></pre>
+                        </fieldset>
+
+                        <fieldset class="cfg-section">
+                            <legend>🕰️ chrony</legend>
+                            <p class="gpsd-message" id="chrony-message" hidden></p>
+                            <table class="data-table" id="chrony-tracking">
+                                <tbody>
+                                    <tr><td class="data-label">Reference</td><td class="data-value" id="chrony-ref">—</td></tr>
+                                    <tr><td class="data-label">Stratum</td><td class="data-value" id="chrony-stratum">—</td></tr>
+                                    <tr><td class="data-label">System time</td><td class="data-value" id="chrony-system-time">—</td></tr>
+                                    <tr><td class="data-label">Last / RMS offset</td><td class="data-value" id="chrony-offsets">—</td></tr>
+                                    <tr><td class="data-label">Frequency / Skew</td><td class="data-value" id="chrony-freq">—</td></tr>
+                                    <tr><td class="data-label">Root delay / dispersion</td><td class="data-value" id="chrony-root">—</td></tr>
+                                    <tr><td class="data-label">Update interval</td><td class="data-value" id="chrony-interval">—</td></tr>
+                                    <tr><td class="data-label">Leap status</td><td class="data-value" id="chrony-leap">—</td></tr>
+                                </tbody>
+                            </table>
+                            <div class="gpsd-table-scroll">
+                                <table class="gpsd-sources">
+                                    <thead>
+                                        <tr>
+                                            <th>S</th><th>Source</th><th>Stratum</th><th>Poll</th><th>Reach</th>
+                                            <th>Last Rx</th><th>Offset</th><th>± Error</th><th>Std Dev</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="chrony-sources"></tbody>
+                                </table>
+                            </div>
+                            <p class="cfg-hint">
+                                S: <b>*</b> selected, <b>+</b> combined, <b>-</b> not combined, <b>x</b> falseticker,
+                                <b>~</b> too variable, <b>?</b> unusable. Sources with <b>#</b> before the name are
+                                reference clocks (e.g. gpsd over SHM or SOCK).
+                            </p>
+                        </fieldset>
+
+                    </div>
+                </div>
+                {% endif %}
+
             </div>
         </div>
 
@@ -1381,6 +1543,7 @@
     <script src="{{ url_for('static', filename='js/nav-filter-preview.js') }}"></script>
     {% if mode == 'native' %}
     <script src="{{ url_for('static', filename='js/system.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/gpsd.js') }}"></script>
     {% endif %}
     {% if mode == 'ros2' %}
     <script src="{{ url_for('static', filename='js/topics.js') }}"></script>

@@ -2304,6 +2304,7 @@ function setupTabs() {
 function setupDataTabs() {
     const tabs = document.querySelectorAll('.data-tab');
     if (!tabs.length) return;
+    window.activeDataTab = 'navdata';
 
     const prevBtn = document.getElementById('data-tab-prev');
     const nextBtn = document.getElementById('data-tab-next');
@@ -2335,6 +2336,7 @@ function setupDataTabs() {
     tabs.forEach(tab => {
         tab.addEventListener('click', () => {
             const tabName = tab.dataset.dtab;
+            window.activeDataTab = tabName;
 
             tabs.forEach(t => t.classList.remove('active'));
             tab.classList.add('active');

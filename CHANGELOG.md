@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Visualization app: native mode has an experimental gpsd tab, which turns
+  NMEA forwarding for gpsd on and off without a separate bridge and adds the
+  device to a running gpsd. It shows gpsd's devices, fix, satellites, NMEA
+  stream and PPS / NMEA time offsets, and chrony's tracking and sources
+
 ## [3.0.0] - 2026-12-07
 
 ### Added
