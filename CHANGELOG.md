@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-07
+
 ### Added
+- Choice of the constellations the receiver uses, in C++
+  (`GnssConfig::constellations`), C (`has_constellations`) and Python
+  (`constellations`). Not set, it turns on all the systems of the HAT
 - Visualization app: `ros2` mode has a Topics tab, which lists the ROS 2
   topics and shows the live messages of the chosen one, and the NTRIP tab of
   native mode. Its NTRIP is plain Python inside the app, which exchanges the
@@ -86,13 +91,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   a value mismatch, which looked like an error on a module's first
   configuration. These lines are gone; a failed verification is still logged
 
-### Removed
-- `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
-  counterparts, each returned one set while the base sent both. They are
-  replaced by `getCorrections()` (C `jp_gnss_rtk_base_get_corrections()`,
-  Python `hat.rtk.base.get_corrections()`), which returns the newest whole
-  epoch
-
 ### Fixed
 - `navigation()` called while an epoch was arriving could return the new
   NAV-PVT and NAV-DOP together with the satellites of the previous epoch.
@@ -105,15 +103,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The wait for the restart of the GNSS part of the receiver came only on the
   RTK HAT and not right after the change that needs it. It now follows every
   change of the signal configuration, on all HATs
- - Visualization app: the NTRIP status sent the caster password to every
+- Visualization app: the NTRIP status sent the caster password to every
   browser that opened the page. It is now left out of the status and of the
   periodic NTRIP updates
 - Visualization app: the NTRIP tab kept showing a lost NtripServer link as
   connected and did not update the caster's client count while it only
   relayed. Both now follow the periodic NTRIP update
-- Choice of the constellations the receiver uses, in C++
-  (`GnssConfig::constellations`), C (`has_constellations`) and Python
-  (`constellations`). Not set, it turns on all the systems of the HAT
 - C and Python cut the satellite list at 64 entries without a warning, so
   under a crowded sky the last systems of NAV-SAT, GLONASS first, went missing.
   They now carry all 255 entries that C++ does (`UBLOX_MAX_SATELLITES`,
@@ -129,6 +124,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   length it declared, so the real frames inside it were lost. The search now
   resumes one byte after such a header, and an RTCM 3 header with its reserved
   bits set is not taken for a frame
+
+### Removed
+- `getFullCorrections()` and `getTinyCorrections()`, with their C and Python
+  counterparts, each returned one set while the base sent both. They are
+  replaced by `getCorrections()` (C `jp_gnss_rtk_base_get_corrections()`,
+  Python `hat.rtk.base.get_corrections()`), which returns the newest whole
+  epoch
 
 ## [2.1.0] - 2026-12-03
 
