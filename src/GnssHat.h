@@ -202,12 +202,8 @@ typedef struct
     /* Signed fraction of the second [ns], as NAV-PVT reports it: the epoch
      * time is hh:mm:ss + nano, so a negative nano lies before ss. */
     int32_t nano;
-    /* UBX-NAV-PVT validTime: the receiver has a time of day. */
     bool valid;
-    /* No ambiguity of whole seconds is left. */
     bool fully_resolved;
-    /* Confirmed by a second, independent source. False also on a receiver
-     * that does not report confirmation. */
     bool confirmed;
     int32_t accuracy;
 } jp_gnss_utc_time_t;
@@ -217,10 +213,7 @@ typedef struct
     uint8_t day;
     uint8_t month;
     uint16_t year;
-    /* UBX-NAV-PVT validDate: the receiver has a date. */
     bool valid;
-    /* Confirmed by a second, independent source. False also on a receiver
-     * that does not report confirmation. */
     bool confirmed;
 } jp_gnss_date_t;
 
