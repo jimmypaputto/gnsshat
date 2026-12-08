@@ -14,7 +14,7 @@ The application supports **three data source modes**:
 | Mode | Description | Requirements |
 |------|-------------|--------------|
 | `native` | Direct module communication via the GnssHat library (SPI) | Installed `jimmypaputto` (GnssHat) library |
-| `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss`) | `pyserial`, `pynmea2`, connected UART port |
+| `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss-nmea`) | `pyserial`, `pynmea2`, connected UART port |
 | `ros2` | ROS 2 topic subscription to `/gnss/navigation` | ROS 2 environment, `jp_gnss_hat_msgs` package |
 
 ---
@@ -48,7 +48,7 @@ Reads raw NMEA sentences from a serial port. Useful when the module is exposed a
 python3 app.py external_tty
 ```
 
-Default port: `/dev/jimmypaputto/gnss` @ 9600 baud (configurable via `SERIAL_PORT` / `BAUD_RATE` constants in `app.py`).
+Default port: `/dev/jimmypaputto/gnss-nmea` @ 460800 baud (configurable via `SERIAL_PORT` / `BAUD_RATE` constants in `app.py`), the NMEA device of `jpgnss2gpsd-bridge --nmea` from [gpsd-integration](../gpsd-integration/README.md). The bridge's default device, `/dev/jimmypaputto/gnss`, carries UBX, which this mode does not read.
 
 ### ROS 2 Mode
 

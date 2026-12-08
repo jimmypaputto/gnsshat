@@ -65,23 +65,25 @@ auto main() -> int
 
     printf("Startup done succesfully\r\n");
 
-    if (ubxHat->startForwardForGpsd())
+    // UBX, the receiver's own frames; EGpsdProtocol::Nmea would write NMEA
+    // sentences to /dev/jimmypaputto/gnss-nmea instead.
+    if (ubxHat->startForwardForGpsd(EGpsdProtocol::Ubx))
     {
-        printf("NMEA forwarding started!\n");
+        printf("UBX forwarding started!\n");
         printf("Virtual serial port: %s\n", ubxHat->getGpsdDevicePath().c_str());
         printf("\nTo use with gpsd, run:\n");
-        printf("  sudo gpsd %s\n", ubxHat->getGpsdDevicePath().c_str());
+        printf("  sudo gpsd -N -b %s\n", ubxHat->getGpsdDevicePath().c_str());
         printf("  cgps  # To view gpsd data\n");
     }
     else
     {
-        printf("Failed to start NMEA forwarding\n");
+        printf("Failed to start UBX forwarding\n");
         return 1;
     }
 
     auto signalsInterrupt = signalsHandler(*ubxHat);
 
-    // You can do whatever you want here, nmea forwarder is running
+    // You can do whatever you want here, the gpsd forwarder is running
     // in background without collisions with your application,
     // you can use gpsd simultaneously.
     while (const auto navigation = ubxHat->waitAndGetFreshNavigation())

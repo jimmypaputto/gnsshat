@@ -264,9 +264,10 @@ class _WerkzeugWsRaceFilter(logging.Filter):
 logging.getLogger('werkzeug').addFilter(_WerkzeugWsRaceFilter())
 logging.getLogger().addFilter(_WerkzeugWsRaceFilter())
 
-# Serial port configuration (external_tty mode)
-SERIAL_PORT = '/dev/jimmypaputto/gnss'
-BAUD_RATE = 9600
+# Serial port configuration (external_tty mode): the NMEA device of
+# jpgnss2gpsd-bridge --nmea
+SERIAL_PORT = '/dev/jimmypaputto/gnss-nmea'
+BAUD_RATE = 460800
 
 # Operating mode: 'native' or 'external_tty'
 RUN_MODE = 'native'
