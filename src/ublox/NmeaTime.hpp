@@ -45,10 +45,13 @@ inline Rounded round(const PositionVelocityTime& pvt)
         hh_mm_ss<Centiseconds>{rounded - roundedDay} };
 }
 
-// hhmmss.ss; empty without a valid time.
+// hhmmss.ss; empty without a valid time and date. gpsd cannot use a time of
+// day before RMC or ZDA has given it a year, and a stream of sentences with a
+// time but no date makes it misplace the end of the epoch for good: it then
+// reports a fix after nearly every sentence.
 inline std::string time(const PositionVelocityTime& pvt)
 {
-    if (!pvt.utc.valid)
+    if (!pvt.utc.valid || !pvt.date.valid)
         return "";
 
     const auto rounded = round(pvt).time;

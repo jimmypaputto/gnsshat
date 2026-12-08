@@ -95,7 +95,7 @@ The daemon:
 - Starts the GNSS module with 1 Hz measurement rate
 - Creates `/dev/jimmypaputto/gnss` virtual serial port (9600 baud, 8N1)
 - Forwards NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) at 1 Hz, with empty
-  position fields until the fix and empty time and date fields until they are valid
+  position fields until the fix and the time only together with a valid date
 - Runs as systemd service, restarts on failure
 
 ## Build

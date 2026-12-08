@@ -516,12 +516,15 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.utc.ss = cpp_nav.pvt.utc.ss;
     c_nav.pvt.utc.nano = cpp_nav.pvt.utc.nano;
     c_nav.pvt.utc.valid = cpp_nav.pvt.utc.valid;
+    c_nav.pvt.utc.fully_resolved = cpp_nav.pvt.utc.fullyResolved;
+    c_nav.pvt.utc.confirmed = cpp_nav.pvt.utc.confirmed;
     c_nav.pvt.utc.accuracy = cpp_nav.pvt.utc.accuracy;
     
     c_nav.pvt.date.day = cpp_nav.pvt.date.day;
     c_nav.pvt.date.month = cpp_nav.pvt.date.month;
     c_nav.pvt.date.year = cpp_nav.pvt.date.year;
     c_nav.pvt.date.valid = cpp_nav.pvt.date.valid;
+    c_nav.pvt.date.confirmed = cpp_nav.pvt.date.confirmed;
     
     c_nav.pvt.altitude = cpp_nav.pvt.altitude;
     c_nav.pvt.altitude_msl = cpp_nav.pvt.altitudeMSL;

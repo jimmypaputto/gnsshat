@@ -52,6 +52,25 @@ uint8_t gnssIdToNmeaSystemId(EGnssId id)
     }
 }
 
+// NMEA 4.10 positioning mode of RMC: N no fix, A autonomous, D differential,
+// F RTK float, R RTK fixed, E dead reckoning.
+char rmcPositionMode(const PositionVelocityTime& pvt)
+{
+    if (pvt.fixStatus != EFixStatus::Active)
+        return 'N';
+
+    switch (pvt.fixQuality)
+    {
+        case EFixQuality::GpsFix2D3D:
+        case EFixQuality::PpsFix:        return 'A';
+        case EFixQuality::DGNSS:         return 'D';
+        case EFixQuality::FloatRtk:      return 'F';
+        case EFixQuality::FixedRTK:      return 'R';
+        case EFixQuality::DeadReckoning: return 'E';
+        default:                         return 'N';
+    }
+}
+
 int satelliteToNmeaPrn(const SatelliteInfo& sat)
 {
     switch (sat.gnssId)
@@ -326,7 +345,9 @@ std::string NmeaForwarder::generateNmeaGGA(const Navigation& navigation)
     sentence += std::to_string(navigation.pvt.satellitesUsedInFix) + ",";
 
     oss.str("");
-    oss << std::fixed << std::setprecision(1) << navigation.dop.horizontal;
+    // Two decimals, as in the receiver's own NMEA: one would turn its 99.99
+    // for an unknown DOP into 100.0.
+    oss << std::fixed << std::setprecision(2) << navigation.dop.horizontal;
     sentence += oss.str() + ",";
 
     if (fix)
@@ -382,7 +403,10 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
         sentence += ",,,,,,";
     }
 
-    sentence += NmeaTime::rmcDate(navigation.pvt) + ",,,";
+    // Magnetic variation stays empty. NMEA 4.10 adds the positioning mode and
+    // the navigational status, which the receiver does not provide (V).
+    sentence += NmeaTime::rmcDate(navigation.pvt) + ",,,"
+        + rmcPositionMode(navigation.pvt) + ",V";
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";
@@ -390,13 +414,18 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
 
 std::string NmeaForwarder::generateNmeaGSA(const Navigation& navigation)
 {
+    // No fix until the fix status says so, as in GGA and RMC: right after a
+    // start NAV-PVT can report a 2D or 3D fix type without a valid fix.
     int fixType = 1;
-    switch (navigation.pvt.fixType)
+    if (navigation.pvt.fixStatus == EFixStatus::Active)
     {
-        case EFixType::Fix2D: fixType = 2; break;
-        case EFixType::Fix3D:
-        case EFixType::GnssWithDeadReckoning: fixType = 3; break;
-        default: fixType = 1; break;
+        switch (navigation.pvt.fixType)
+        {
+            case EFixType::Fix2D: fixType = 2; break;
+            case EFixType::Fix3D:
+            case EFixType::GnssWithDeadReckoning: fixType = 3; break;
+            default: fixType = 1; break;
+        }
     }
 
     std::map<uint8_t, std::vector<int>> usedPrnsBySystem;
@@ -415,9 +444,9 @@ std::string NmeaForwarder::generateNmeaGSA(const Navigation& navigation)
     }
 
     std::ostringstream ossPdop, ossHdop, ossVdop;
-    ossPdop << std::fixed << std::setprecision(1) << navigation.dop.position;
-    ossHdop << std::fixed << std::setprecision(1) << navigation.dop.horizontal;
-    ossVdop << std::fixed << std::setprecision(1) << navigation.dop.vertical;
+    ossPdop << std::fixed << std::setprecision(2) << navigation.dop.position;
+    ossHdop << std::fixed << std::setprecision(2) << navigation.dop.horizontal;
+    ossVdop << std::fixed << std::setprecision(2) << navigation.dop.vertical;
 
     std::string result;
 
@@ -472,6 +501,11 @@ std::string NmeaForwarder::generateNmeaGSV(const Navigation& navigation)
         if (sat.gnssId == EGnssId::IMES)
             continue;
 
+        // NMEA elevation is 0 to 90. A satellite below the horizon is not in
+        // view, and the receiver's own GSV leaves it out.
+        if (sat.elevation < 0)
+            continue;
+
         const uint8_t sysId = gnssIdToNmeaSystemId(sat.gnssId);
         groups[sysId].push_back(&sat);
     }
@@ -510,8 +544,9 @@ std::string NmeaForwarder::generateNmeaGSV(const Navigation& navigation)
                     static_cast<int>(sat.elevation));
 
                 oss.str("");
+                // NAV-SAT gives 0 to 360, NMEA 000 to 359.
                 oss << std::setfill('0') << std::setw(3)
-                    << sat.azimuth;
+                    << sat.azimuth % 360;
                 sentence += "," + oss.str();
 
                 sentence += ",";

@@ -315,13 +315,16 @@ fields instead.
 | `fix_status` | `FixStatus` | Fix status |
 | `fix_type` | `FixType` | Fix type |
 | `last_correction_age` | `CorrectionAge` | Age of the last correction; `NOT_AVAILABLE` without corrections |
-| `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.accuracy` (ns) |
-| `date` | `Date` | `.day`, `.month`, `.year`, `.valid` |
+| `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.fully_resolved`, `.confirmed`, `.accuracy` (ns) |
+| `date` | `Date` | `.day`, `.month`, `.year`, `.valid`, `.confirmed` |
 
-`utc_time.valid` and `date.valid` are `True` only once the receiver vouches
-for the value: the time has to be fully resolved, and a receiver that reports
-confirmation has to have confirmed the date and the time. Right after a cold
-start the date can be wrong while `date.valid` is `False`.
+`utc_time.valid` and `date.valid` say that the receiver has a time of day and
+a date (UBX-NAV-PVT `validTime`, `validDate`). How far to trust them is up to
+the application: `utc_time.fully_resolved` is `True` when no ambiguity of
+whole seconds is left, and `utc_time.confirmed` and `date.confirmed` when a
+second, independent source has confirmed the value. Confirmation can take
+many minutes or not come at all, and both stay `False` on a receiver that does
+not report it. Right after a cold start an unconfirmed date can be wrong.
 
 ### DilutionOverPrecision
 

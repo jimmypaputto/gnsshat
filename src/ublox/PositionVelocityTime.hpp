@@ -21,6 +21,8 @@ struct UTC
     uint8_t ss;
     int32_t nano;
     bool valid;
+    bool fullyResolved;
+    bool confirmed;
     int32_t accuracy;
 };
 
@@ -30,6 +32,7 @@ struct Date
     uint8_t month;
     uint16_t year;
     bool valid;
+    bool confirmed;
 };
 
 struct PositionVelocityTime

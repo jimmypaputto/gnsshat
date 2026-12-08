@@ -47,8 +47,10 @@ def main():
                 nav = hat.get_navigation()
                 utc = nav.pvt.utc_time
                 date = nav.pvt.date
-                time_valid = "VALID" if utc.valid else "INVALID"
-                date_valid = "VALID" if date.valid else "INVALID"
+                time_valid = ("CONFIRMED" if utc.confirmed
+                              else "VALID" if utc.valid else "INVALID")
+                date_valid = ("CONFIRMED" if date.confirmed
+                              else "VALID" if date.valid else "INVALID")
                 print(f"[{gnsshat.utc_time_iso8601(nav.pvt)}] Timepulse: {counter} | time:{time_valid} date:{date_valid} acc:{utc.accuracy}ns")
                 counter += 1
     except KeyboardInterrupt:

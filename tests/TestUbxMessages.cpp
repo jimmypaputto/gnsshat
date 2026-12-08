@@ -143,18 +143,21 @@ TEST_F(NavPvtTest, DeserializesDateAndTime)
     EXPECT_EQ(pvt.date.month, 3);
     EXPECT_EQ(pvt.date.day, 15);
     EXPECT_TRUE(pvt.date.valid);
+    EXPECT_TRUE(pvt.date.confirmed);
 
     EXPECT_EQ(pvt.utc.hh, 12);
     EXPECT_EQ(pvt.utc.mm, 30);
     EXPECT_EQ(pvt.utc.ss, 45);
     EXPECT_EQ(pvt.utc.nano, -50);
     EXPECT_TRUE(pvt.utc.valid);
+    EXPECT_TRUE(pvt.utc.fullyResolved);
+    EXPECT_TRUE(pvt.utc.confirmed);
     EXPECT_EQ(pvt.utc.accuracy, 50);
 
     EXPECT_EQ(pvt.iTOW, 304245200u);
 }
 
-TEST_F(NavPvtTest, ValidityFollowsEveryCombinationOfFlags)
+TEST_F(NavPvtTest, FlagsFollowEveryCombinationOfBits)
 {
     for (int bits = 0; bits < 64; bits++)
     {
@@ -172,44 +175,49 @@ TEST_F(NavPvtTest, ValidityFollowsEveryCombinationOfFlags)
         UBX_NAV_PVT msg;
         ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
-        EXPECT_EQ(msg.pvt().date.valid,
-            validDate && (!confirmedAvai || confirmedDate));
-        EXPECT_EQ(msg.pvt().utc.valid,
-            validTime && fullyResolved && (!confirmedAvai || confirmedTime));
+        EXPECT_EQ(msg.pvt().date.valid, validDate);
+        EXPECT_EQ(msg.pvt().date.confirmed, confirmedAvai && confirmedDate);
+        EXPECT_EQ(msg.pvt().utc.valid, validTime);
+        EXPECT_EQ(msg.pvt().utc.fullyResolved, fullyResolved);
+        EXPECT_EQ(msg.pvt().utc.confirmed, confirmedAvai && confirmedTime);
     }
 }
 
-TEST_F(NavPvtTest, UnconfirmedDateAndTimeAreNotValid)
+TEST_F(NavPvtTest, UnconfirmedDateAndTimeAreValid)
 {
     auto frame = buildPvtFrame();
     frame[28] = 0x20;
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
-    EXPECT_FALSE(msg.pvt().date.valid);
-    EXPECT_FALSE(msg.pvt().utc.valid);
+    EXPECT_TRUE(msg.pvt().date.valid);
+    EXPECT_FALSE(msg.pvt().date.confirmed);
+    EXPECT_TRUE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().utc.confirmed);
 }
 
-TEST_F(NavPvtTest, TimeNotFullyResolvedIsNotValid)
+TEST_F(NavPvtTest, TimeNotFullyResolvedIsValid)
 {
     auto frame = buildPvtFrame();
     frame[17] = 0x03;
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
-    EXPECT_TRUE(msg.pvt().date.valid);
-    EXPECT_FALSE(msg.pvt().utc.valid);
+    EXPECT_TRUE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().utc.fullyResolved);
 }
 
-TEST_F(NavPvtTest, WithoutConfirmationInfoValidFlagsAreEnough)
+TEST_F(NavPvtTest, NothingIsConfirmedWithoutConfirmationInfo)
 {
     auto frame = buildPvtFrame();
-    frame[28] = 0x00;
+    frame[28] = 0xC0;  // confirmedDate and confirmedTime without confirmedAvai
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
     EXPECT_TRUE(msg.pvt().date.valid);
+    EXPECT_FALSE(msg.pvt().date.confirmed);
     EXPECT_TRUE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().utc.confirmed);
 }
 
 TEST_F(NavPvtTest, DeserializesFixInfo)

@@ -203,6 +203,8 @@ typedef struct
      * time is hh:mm:ss + nano, so a negative nano lies before ss. */
     int32_t nano;
     bool valid;
+    bool fully_resolved;
+    bool confirmed;
     int32_t accuracy;
 } jp_gnss_utc_time_t;
 
@@ -212,6 +214,7 @@ typedef struct
     uint8_t month;
     uint16_t year;
     bool valid;
+    bool confirmed;
 } jp_gnss_date_t;
 
 typedef struct
