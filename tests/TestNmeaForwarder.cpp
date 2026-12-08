@@ -63,7 +63,7 @@ TEST(NmeaForwarder, GgaWithFixCarriesPositionAndAltitude)
 
     EXPECT_EQ(forwarder.generateNmeaGGA(navigationWithFix()),
         sentenceWithChecksum("GNGGA,120004.00,5213.78000,N,02100.73200,E,"
-            "1,12,0.8,110.5,M,33.4,M,,"));
+            "1,12,0.80,110.5,M,33.4,M,,"));
 }
 
 TEST(NmeaForwarder, GgaWithoutFixHasEmptyPositionAndQualityZero)
@@ -71,7 +71,7 @@ TEST(NmeaForwarder, GgaWithoutFixHasEmptyPositionAndQualityZero)
     NmeaForwarder forwarder;
 
     EXPECT_EQ(forwarder.generateNmeaGGA(navigationWithoutFix()),
-        sentenceWithChecksum("GNGGA,120004.00,,,,,0,3,25.5,,,,,,"));
+        sentenceWithChecksum("GNGGA,120004.00,,,,,0,3,25.50,,,,,,"));
 }
 
 TEST(NmeaForwarder, RmcWithFixCarriesPositionSpeedAndCourse)
@@ -101,7 +101,7 @@ TEST(NmeaForwarder, WithoutFixAndTimeOnlyTheStatusIsLeft)
     EXPECT_EQ(forwarder.generateNmeaRMC(navigation),
         sentenceWithChecksum("GNRMC,,V,,,,,,,,,,N,V"));
     EXPECT_EQ(forwarder.generateNmeaGGA(navigation),
-        sentenceWithChecksum("GNGGA,,,,,,0,3,25.5,,,,,,"));
+        sentenceWithChecksum("GNGGA,,,,,,0,3,25.50,,,,,,"));
 }
 
 TEST(NmeaForwarder, RmcPositionModeFollowsFixQuality)
@@ -134,7 +134,7 @@ TEST(NmeaForwarder, NoTimeWithoutValidDate)
             "0.2,123.4,,,,A,V"));
     EXPECT_EQ(forwarder.generateNmeaGGA(navigation),
         sentenceWithChecksum("GNGGA,,5213.78000,N,02100.73200,E,"
-            "1,12,0.8,110.5,M,33.4,M,,"));
+            "1,12,0.80,110.5,M,33.4,M,,"));
     EXPECT_EQ(forwarder.generateNmeaZDA(navigation),
         sentenceWithChecksum("GNZDA,,,,,00,00"));
 }
@@ -168,4 +168,18 @@ TEST(NmeaForwarder, GsvKeepsAzimuthBelow360AndLeavesOutSatellitesBelowHorizon)
 
     EXPECT_EQ(forwarder.generateNmeaGSV(navigation),
         sentenceWithChecksum("GPGSV,1,1,1,10,45,000,30"));
+}
+
+TEST(NmeaForwarder, UnknownDopKeepsTheReceiversValue)
+{
+    Navigation navigation = navigationWithoutFix();
+    navigation.dop.position = 99.99f;
+    navigation.dop.horizontal = 99.99f;
+    navigation.dop.vertical = 99.99f;
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaGGA(navigation),
+        sentenceWithChecksum("GNGGA,120004.00,,,,,0,3,99.99,,,,,,"));
+    EXPECT_EQ(forwarder.generateNmeaGSA(navigation),
+        sentenceWithChecksum("GNGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99,1"));
 }

@@ -345,7 +345,9 @@ std::string NmeaForwarder::generateNmeaGGA(const Navigation& navigation)
     sentence += std::to_string(navigation.pvt.satellitesUsedInFix) + ",";
 
     oss.str("");
-    oss << std::fixed << std::setprecision(1) << navigation.dop.horizontal;
+    // Two decimals, as in the receiver's own NMEA: one would turn its 99.99
+    // for an unknown DOP into 100.0.
+    oss << std::fixed << std::setprecision(2) << navigation.dop.horizontal;
     sentence += oss.str() + ",";
 
     if (fix)
@@ -442,9 +444,9 @@ std::string NmeaForwarder::generateNmeaGSA(const Navigation& navigation)
     }
 
     std::ostringstream ossPdop, ossHdop, ossVdop;
-    ossPdop << std::fixed << std::setprecision(1) << navigation.dop.position;
-    ossHdop << std::fixed << std::setprecision(1) << navigation.dop.horizontal;
-    ossVdop << std::fixed << std::setprecision(1) << navigation.dop.vertical;
+    ossPdop << std::fixed << std::setprecision(2) << navigation.dop.position;
+    ossHdop << std::fixed << std::setprecision(2) << navigation.dop.horizontal;
+    ossVdop << std::fixed << std::setprecision(2) << navigation.dop.vertical;
 
     std::string result;
 

@@ -94,6 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - RMC for gpsd ended after the magnetic variation, without the NMEA 4.10
   fields that GSA already follows. It now ends with the positioning mode and
   the navigational status
+- NMEA for gpsd gave DOP with one decimal, so the receiver's 99.99 for an
+  unknown DOP read 100.0. GGA and GSA now give two decimals, as the receiver's
+  own NMEA does
 - `start()` logged every configuration key that differed from the receiver as
   a value mismatch, which looked like an error on a module's first
   configuration. These lines are gone; a failed verification is still logged
