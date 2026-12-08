@@ -94,10 +94,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - RMC for gpsd ended after the magnetic variation, without the NMEA 4.10
   fields that GSA already follows. It now ends with the positioning mode and
   the navigational status
-- Standing still, RMC for gpsd repeated the heading of motion the receiver
-  had stopped updating, a course of 0° right after a start. At 1 Hz the course
-  is now empty when the heading equals that of the epoch before, as in the
-  receiver's own NMEA
 - `start()` logged every configuration key that differed from the receiver as
   a value mismatch, which looked like an error on a module's first
   configuration. These lines are gone; a failed verification is still logged

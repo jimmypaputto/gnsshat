@@ -283,7 +283,6 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
 {
     uint64_t navigationCursor = 0;
     std::optional<uint32_t> lastSecond;
-    std::optional<PositionVelocityTime> previousPvt;
 
     while (!stoken.stop_requested())
     {
@@ -296,11 +295,6 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
 
         const auto nav = navigationStore.navigation();
 
-        // Every epoch seen, also those not forwarded, is the reference for
-        // the course of the next one.
-        const bool courseFresh = isCourseFresh(previousPvt, nav.pvt);
-        previousPvt = nav.pvt;
-
         // gpsd gets one epoch per second: the first one of each second.
         const uint32_t second = nav.pvt.iTOW / 1000;
         if (second == lastSecond)
@@ -311,7 +305,7 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
         const std::string gsa = generateNmeaGSA(nav);
         const std::string gsv = generateNmeaGSV(nav);
         const std::string gst = generateNmeaGST(nav);
-        const std::string rmc = generateNmeaRMC(nav, courseFresh);
+        const std::string rmc = generateNmeaRMC(nav);
         const std::string zda = generateNmeaZDA(nav);
 
         const std::string combined = gga + gsa + gsv + gst + rmc + zda;
@@ -376,25 +370,7 @@ std::string NmeaForwarder::generateNmeaGGA(const Navigation& navigation)
     return "$" + sentence + "*" + checksum + "\r\n";
 }
 
-bool NmeaForwarder::isCourseFresh(
-    const std::optional<PositionVelocityTime>& previous,
-    const PositionVelocityTime& current)
-{
-    if (!previous.has_value())
-        return false;
-
-    constexpr uint32_t msPerWeek = 604'800'000;
-    const uint32_t step = (current.iTOW + msPerWeek - previous->iTOW) % msPerWeek;
-    if (step != 1000)
-        return true;
-
-    // The receiver's own NMEA has a course exactly when the heading of motion
-    // differs from the epoch before; a held heading repeats bit for bit.
-    return current.heading != previous->heading;
-}
-
-std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation,
-    bool courseFresh)
+std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
 {
     std::ostringstream oss;
 
@@ -416,14 +392,9 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation,
         oss << std::fixed << std::setprecision(1) << speedKnots;
         sentence += oss.str() + ",";
 
-        if (courseFresh)
-        {
-            oss.str("");
-            oss << std::fixed << std::setprecision(1)
-                << navigation.pvt.heading;
-            sentence += oss.str();
-        }
-        sentence += ",";
+        oss.str("");
+        oss << std::fixed << std::setprecision(1) << navigation.pvt.heading;
+        sentence += oss.str() + ",";
     }
     else
     {

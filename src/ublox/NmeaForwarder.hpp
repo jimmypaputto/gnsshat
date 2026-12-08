@@ -6,7 +6,6 @@
 #define JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 
 #include <atomic>
-#include <optional>
 #include <string>
 #include <thread>
 #include <memory>
@@ -41,23 +40,11 @@ public:
     bool isRunning() const;
 
     std::string generateNmeaGGA(const Navigation& navigation);
-    // courseFresh false leaves the course empty, as the receiver's own NMEA
-    // does while it holds the heading of motion.
-    std::string generateNmeaRMC(const Navigation& navigation, bool courseFresh);
+    std::string generateNmeaRMC(const Navigation& navigation);
     std::string generateNmeaGSA(const Navigation& navigation);
     std::string generateNmeaGSV(const Navigation& navigation);
     std::string generateNmeaGST(const Navigation& navigation);
     std::string generateNmeaZDA(const Navigation& navigation);
-
-    // Whether the heading of motion of `current` is a course measured in that
-    // epoch. Standing still, the receiver keeps the last heading unchanged, so
-    // the same value as one second earlier means a stale course. This is only
-    // decided at 1 Hz, when `previous` is the epoch right before: at a higher
-    // rate the forwarder does not see every epoch, so the course counts as
-    // fresh, as it does after a skipped epoch. Without `previous` it is not.
-    static bool isCourseFresh(
-        const std::optional<PositionVelocityTime>& previous,
-        const PositionVelocityTime& current);
 
 private:
     void forwardingThread(const NavigationStore& navigationStore,
