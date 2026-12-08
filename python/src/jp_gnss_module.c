@@ -80,6 +80,8 @@ typedef struct
     uint8_t seconds;
     int32_t nano;
     PyObject* valid;      /* bool */
+    bool fully_resolved;
+    bool confirmed;
     int32_t accuracy;
 } UtcTime;
 
@@ -90,6 +92,7 @@ typedef struct
     uint8_t month;
     uint16_t year;
     PyObject* valid;      /* bool */
+    bool confirmed;
 } Date;
 
 typedef struct
@@ -319,6 +322,8 @@ static PyObject* UtcTime_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
         self->nano = 0;
         self->valid = Py_False;
         Py_INCREF(Py_False);
+        self->fully_resolved = false;
+        self->confirmed = false;
         self->accuracy = 0;
     }
     return (PyObject*)self;
@@ -332,11 +337,14 @@ static void UtcTime_dealloc(UtcTime* self)
 
 static PyObject* UtcTime_str(UtcTime* self)
 {
-    char buffer[128];
+    char buffer[192];
     snprintf(buffer, sizeof(buffer),
-        "%02d:%02d:%02d (nano=%d ns, valid=%s, accuracy=%d ns)",
+        "%02d:%02d:%02d (nano=%d ns, valid=%s, fully_resolved=%s, "
+        "confirmed=%s, accuracy=%d ns)",
         self->hours, self->minutes, self->seconds, self->nano,
         PyObject_IsTrue(self->valid) ? "True" : "False",
+        self->fully_resolved ? "True" : "False",
+        self->confirmed ? "True" : "False",
         self->accuracy);
     return PyUnicode_FromString(buffer);
 }
@@ -348,7 +356,13 @@ static PyMemberDef UtcTime_members[] = {
     {"nano",     T_INT,   offsetof(UtcTime, nano),     0,
         "Signed fraction of the second in ns: the epoch time is "
         "hours:minutes:seconds + nano"},
-    {"valid",    T_OBJECT_EX, offsetof(UtcTime, valid), 0, "Time validity flag"},
+    {"valid",    T_OBJECT_EX, offsetof(UtcTime, valid), 0,
+        "True when the receiver has a time of day (UBX-NAV-PVT validTime)"},
+    {"fully_resolved", T_BOOL, offsetof(UtcTime, fully_resolved), 0,
+        "True when no ambiguity of whole seconds is left"},
+    {"confirmed", T_BOOL, offsetof(UtcTime, confirmed), 0,
+        "True when a second, independent source confirmed the time; False "
+        "also on a receiver that does not report confirmation"},
     {"accuracy", T_INT,   offsetof(UtcTime, accuracy), 0, "Time accuracy in ns"},
     {NULL}
 };
@@ -379,6 +393,7 @@ static PyObject* Date_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
         self->year = 0;
         self->valid = Py_False;
         Py_INCREF(Py_False);
+        self->confirmed = false;
     }
     return (PyObject*)self;
 }
@@ -391,10 +406,11 @@ static void Date_dealloc(Date* self)
 
 static PyObject* Date_str(Date* self)
 {
-    char buffer[64];
-    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d (valid=%s)",
+    char buffer[80];
+    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d (valid=%s, confirmed=%s)",
         self->year, self->month, self->day,
-        PyObject_IsTrue(self->valid) ? "True" : "False");
+        PyObject_IsTrue(self->valid) ? "True" : "False",
+        self->confirmed ? "True" : "False");
     return PyUnicode_FromString(buffer);
 }
 
@@ -402,7 +418,11 @@ static PyMemberDef Date_members[] = {
     {"day",   T_UBYTE,  offsetof(Date, day),   0, "Day of month (1-31)"},
     {"month", T_UBYTE,  offsetof(Date, month), 0, "Month (1-12)"},
     {"year",  T_USHORT, offsetof(Date, year),  0, "Year"},
-    {"valid", T_OBJECT_EX, offsetof(Date, valid), 0, "Date validity flag"},
+    {"valid", T_OBJECT_EX, offsetof(Date, valid), 0,
+        "True when the receiver has a date (UBX-NAV-PVT validDate)"},
+    {"confirmed", T_BOOL, offsetof(Date, confirmed), 0,
+        "True when a second, independent source confirmed the date; False "
+        "also on a receiver that does not report confirmation"},
     {NULL}
 };
 
@@ -3242,6 +3262,8 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         Py_DECREF(utc->valid);
         utc->valid = nav->pvt.utc.valid ? Py_True : Py_False;
         Py_INCREF(utc->valid);
+        utc->fully_resolved = nav->pvt.utc.fully_resolved;
+        utc->confirmed = nav->pvt.utc.confirmed;
         utc->accuracy = nav->pvt.utc.accuracy;
     }
     pvt->utc_time = (PyObject*)utc;
@@ -3256,6 +3278,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         Py_DECREF(dt->valid);
         dt->valid = nav->pvt.date.valid ? Py_True : Py_False;
         Py_INCREF(dt->valid);
+        dt->confirmed = nav->pvt.date.confirmed;
     }
     pvt->date = (PyObject*)dt;
 

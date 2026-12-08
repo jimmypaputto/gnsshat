@@ -33,24 +33,24 @@ public:
 
         pvt_.iTOW = readLE<uint32_t>(serialized, 6);
 
-        const bool validDate = getBit(serialized[17], 0);
-        const bool validTime = getBit(serialized[17], 1);
-        const bool fullyResolved = getBit(serialized[17], 2);
+        // The flags are passed on as they are; how much to trust the date and
+        // time is the user's choice. Confirmation can take minutes or not come
+        // at all, while the receiver's own NMEA gives the time at once.
         const bool confirmedAvai = getBit(serialized[28], 5);
-        const bool confirmedDate = getBit(serialized[28], 6);
-        const bool confirmedTime = getBit(serialized[28], 7);
 
         pvt_.date.day = serialized[13];
         pvt_.date.month = serialized[12];
         pvt_.date.year = readLE<uint16_t>(serialized, 10);
-        pvt_.date.valid = validDate && (!confirmedAvai || confirmedDate);
+        pvt_.date.valid = getBit(serialized[17], 0);
+        pvt_.date.confirmed = confirmedAvai && getBit(serialized[28], 6);
 
         pvt_.utc.hh = serialized[14];
         pvt_.utc.mm = serialized[15];
         pvt_.utc.ss = serialized[16];
         pvt_.utc.nano = readLE<int32_t>(serialized, 22);
-        pvt_.utc.valid = validTime && fullyResolved &&
-            (!confirmedAvai || confirmedTime);
+        pvt_.utc.valid = getBit(serialized[17], 1);
+        pvt_.utc.fullyResolved = getBit(serialized[17], 2);
+        pvt_.utc.confirmed = confirmedAvai && getBit(serialized[28], 7);
         pvt_.utc.accuracy = readLE<int32_t>(serialized, 18);
 
         const auto fixType = EFixType(serialized[26]);

@@ -26,7 +26,12 @@ void printNavigation(const JimmyPaputto::Navigation& navigation)
         navigation.pvt.velocityDown);
     printf("\tTime: %s\n", JimmyPaputto::Utils::utcTimeFromGnss_ISO8601(navigation.pvt).c_str());
     printf("\tTime accuracy: %d nanoseconds\n", navigation.pvt.utc.accuracy);
-    printf("\tDate valid: %s\n", navigation.pvt.date.valid ? "true" : "false");
+    const auto yesNo = [](bool flag) { return flag ? "true" : "false"; };
+    printf("\tTime valid / fully resolved / confirmed: %s / %s / %s\n",
+        yesNo(navigation.pvt.utc.valid), yesNo(navigation.pvt.utc.fullyResolved),
+        yesNo(navigation.pvt.utc.confirmed));
+    printf("\tDate valid / confirmed: %s / %s\n",
+        yesNo(navigation.pvt.date.valid), yesNo(navigation.pvt.date.confirmed));
 }
 
 JimmyPaputto::GnssConfig createDefaultConfig()

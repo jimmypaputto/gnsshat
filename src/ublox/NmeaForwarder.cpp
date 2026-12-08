@@ -52,6 +52,25 @@ uint8_t gnssIdToNmeaSystemId(EGnssId id)
     }
 }
 
+// NMEA 4.10 positioning mode of RMC: N no fix, A autonomous, D differential,
+// F RTK float, R RTK fixed, E dead reckoning.
+char rmcPositionMode(const PositionVelocityTime& pvt)
+{
+    if (pvt.fixStatus != EFixStatus::Active)
+        return 'N';
+
+    switch (pvt.fixQuality)
+    {
+        case EFixQuality::GpsFix2D3D:
+        case EFixQuality::PpsFix:        return 'A';
+        case EFixQuality::DGNSS:         return 'D';
+        case EFixQuality::FloatRtk:      return 'F';
+        case EFixQuality::FixedRTK:      return 'R';
+        case EFixQuality::DeadReckoning: return 'E';
+        default:                         return 'N';
+    }
+}
+
 int satelliteToNmeaPrn(const SatelliteInfo& sat)
 {
     switch (sat.gnssId)
@@ -382,7 +401,10 @@ std::string NmeaForwarder::generateNmeaRMC(const Navigation& navigation)
         sentence += ",,,,,,";
     }
 
-    sentence += NmeaTime::rmcDate(navigation.pvt) + ",,,";
+    // Magnetic variation stays empty. NMEA 4.10 adds the positioning mode and
+    // the navigational status, which the receiver does not provide (V).
+    sentence += NmeaTime::rmcDate(navigation.pvt) + ",,,"
+        + rmcPositionMode(navigation.pvt) + ",V";
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";

@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `rtk()->base()->waitAndGetFreshCorrections()` (C
   `jp_gnss_rtk_base_wait_and_get_fresh_corrections()`, Python
   `hat.rtk.base.wait_and_get_fresh_corrections()`) waits for the next one
+- An application could not tell whether the receiver had resolved and
+  confirmed the time and date. `utc.fullyResolved`, `utc.confirmed` and
+  `date.confirmed` (C and Python `fully_resolved`, `confirmed`) pass on these
+  UBX-NAV-PVT flags, and `valid` still means that the receiver has a value
 
 ### Changed
 - `BaseConfig` served both the RTK base and the TIME HAT time base, which has
@@ -84,9 +88,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   feed false NMEA to gpsd and chrony. It now belongs to root and the `dialout`
   group with mode 0660, or 0600 where there is no `dialout` group
 - NMEA for gpsd had a position, altitude, speed and course without a fix, and
-  after a cold start a time and date that could still be wrong. GGA and RMC
-  now leave those fields empty until the fix, as the receiver's own NMEA does,
-  and time and date wait for the stricter `utc.valid` and `date.valid`
+  a time of day without a date, after which gpsd reported a fix after nearly
+  every sentence. GGA and RMC now leave those fields empty until the fix, as
+  the receiver's own NMEA does, and give the time only with a valid date
+- RMC for gpsd ended after the magnetic variation, without the NMEA 4.10
+  fields that GSA already follows. It now ends with the positioning mode and
+  the navigational status
 - `start()` logged every configuration key that differed from the receiver as
   a value mismatch, which looked like an error on a module's first
   configuration. These lines are gone; a failed verification is still logged
@@ -96,10 +103,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   NAV-PVT and NAV-DOP together with the satellites of the previous epoch.
   Messages now go to a working copy that is published whole on NAV-EOE, and
   MON-RF and MON-SPAN appear with the next epoch
-- `date.valid` and `utc.valid` were true as soon as the receiver had a date or
-  time, which after a cold start could still be wrong. They now also require
-  a fully resolved time and, when the receiver reports confirmation, a
-  confirmed date and time
 - The wait for the restart of the GNSS part of the receiver came only on the
   RTK HAT and not right after the change that needs it. It now follows every
   change of the signal configuration, on all HATs

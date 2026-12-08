@@ -29,7 +29,13 @@ void print_navigation_data(const jp_gnss_navigation_t* nav)
         nav->pvt.velocity_down);
     printf("\tTime: %s\n", jp_gnss_utc_time_iso8601(&nav->pvt));
     printf("\tTime accuracy: %d nanoseconds\n", nav->pvt.utc.accuracy);
-    printf("\tDate valid: %s\n", nav->pvt.date.valid ? "true" : "false");
+    printf("\tTime valid / fully resolved / confirmed: %s / %s / %s\n",
+        nav->pvt.utc.valid ? "true" : "false",
+        nav->pvt.utc.fully_resolved ? "true" : "false",
+        nav->pvt.utc.confirmed ? "true" : "false");
+    printf("\tDate valid / confirmed: %s / %s\n",
+        nav->pvt.date.valid ? "true" : "false",
+        nav->pvt.date.confirmed ? "true" : "false");
 }
 
 jp_gnss_gnss_config_t create_config()
