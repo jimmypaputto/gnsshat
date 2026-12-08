@@ -78,7 +78,7 @@ TEST(NmeaForwarder, RmcWithFixCarriesPositionSpeedAndCourse)
 {
     NmeaForwarder forwarder;
 
-    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithFix()),
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithFix(), true),
         sentenceWithChecksum("GNRMC,120004.00,A,5213.78000,N,02100.73200,E,"
             "0.2,123.4,021226,,,A,V"));
 }
@@ -87,7 +87,7 @@ TEST(NmeaForwarder, RmcWithoutFixHasEmptyPositionSpeedAndCourse)
 {
     NmeaForwarder forwarder;
 
-    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithoutFix()),
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithoutFix(), true),
         sentenceWithChecksum("GNRMC,120004.00,V,,,,,,,021226,,,N,V"));
 }
 
@@ -98,7 +98,7 @@ TEST(NmeaForwarder, WithoutFixAndTimeOnlyTheStatusIsLeft)
     navigation.pvt.date.valid = false;
     NmeaForwarder forwarder;
 
-    EXPECT_EQ(forwarder.generateNmeaRMC(navigation),
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigation, true),
         sentenceWithChecksum("GNRMC,,V,,,,,,,,,,N,V"));
     EXPECT_EQ(forwarder.generateNmeaGGA(navigation),
         sentenceWithChecksum("GNGGA,,,,,,0,3,25.5,,,,,,"));
@@ -116,7 +116,7 @@ TEST(NmeaForwarder, RmcPositionModeFollowsFixQuality)
     {
         Navigation navigation = navigationWithFix();
         navigation.pvt.fixQuality = quality;
-        const std::string rmc = forwarder.generateNmeaRMC(navigation);
+        const std::string rmc = forwarder.generateNmeaRMC(navigation, true);
         SCOPED_TRACE(rmc);
         EXPECT_NE(rmc.find(std::string(",021226,,,") + mode + ",V*"),
             std::string::npos);
@@ -129,7 +129,7 @@ TEST(NmeaForwarder, NoTimeWithoutValidDate)
     navigation.pvt.date.valid = false;
     NmeaForwarder forwarder;
 
-    EXPECT_EQ(forwarder.generateNmeaRMC(navigation),
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigation, true),
         sentenceWithChecksum("GNRMC,,A,5213.78000,N,02100.73200,E,"
             "0.2,123.4,,,,A,V"));
     EXPECT_EQ(forwarder.generateNmeaGGA(navigation),
@@ -137,4 +137,53 @@ TEST(NmeaForwarder, NoTimeWithoutValidDate)
             "1,12,0.8,110.5,M,33.4,M,,"));
     EXPECT_EQ(forwarder.generateNmeaZDA(navigation),
         sentenceWithChecksum("GNZDA,,,,,00,00"));
+}
+
+TEST(NmeaForwarder, RmcLeavesAStaleCourseEmpty)
+{
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaRMC(navigationWithFix(), false),
+        sentenceWithChecksum("GNRMC,120004.00,A,5213.78000,N,02100.73200,E,"
+            "0.2,,021226,,,A,V"));
+}
+
+TEST(NmeaForwarder, CourseIsFreshWhenTheHeadingChangedWithinASecond)
+{
+    PositionVelocityTime previous{};
+    previous.iTOW = 302'400'000;
+    previous.heading = 271.8f;
+    PositionVelocityTime current = previous;
+    current.iTOW = previous.iTOW + 1000;
+
+    EXPECT_FALSE(NmeaForwarder::isCourseFresh(std::nullopt, current));
+    EXPECT_FALSE(NmeaForwarder::isCourseFresh(previous, current));
+
+    current.heading = 271.9f;
+    EXPECT_TRUE(NmeaForwarder::isCourseFresh(previous, current));
+}
+
+TEST(NmeaForwarder, CourseIsPassedOnWhenThePreviousEpochIsNotOneSecondBefore)
+{
+    PositionVelocityTime previous{};
+    previous.iTOW = 302'400'000;
+    previous.heading = 35.05f;
+    PositionVelocityTime current = previous;
+
+    current.iTOW = previous.iTOW + 100;   // above 1 Hz
+    EXPECT_TRUE(NmeaForwarder::isCourseFresh(previous, current));
+
+    current.iTOW = previous.iTOW + 2000;  // an epoch skipped at 1 Hz
+    EXPECT_TRUE(NmeaForwarder::isCourseFresh(previous, current));
+}
+
+TEST(NmeaForwarder, CourseFreshnessCrossesTheEndOfTheWeek)
+{
+    PositionVelocityTime previous{};
+    previous.iTOW = 604'799'000;
+    previous.heading = 90.0f;
+    PositionVelocityTime current = previous;
+    current.iTOW = 0;
+
+    EXPECT_FALSE(NmeaForwarder::isCourseFresh(previous, current));
 }
