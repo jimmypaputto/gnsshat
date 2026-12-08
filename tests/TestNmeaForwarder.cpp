@@ -187,3 +187,34 @@ TEST(NmeaForwarder, CourseFreshnessCrossesTheEndOfTheWeek)
 
     EXPECT_FALSE(NmeaForwarder::isCourseFresh(previous, current));
 }
+
+TEST(NmeaForwarder, GsaHasNoFixTypeWithoutAFix)
+{
+    Navigation navigation = navigationWithFix();
+    navigation.pvt.fixType = EFixType::Fix3D;
+    navigation.satellites = { SatelliteInfo{ .gnssId = EGnssId::GPS,
+        .svId = 10, .cno = 30, .elevation = 45, .azimuth = 90,
+        .usedInFix = true } };
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaGSA(navigation).rfind("$GNGSA,A,3,10,", 0),
+        0u);
+
+    navigation.pvt.fixStatus = EFixStatus::Void;
+    EXPECT_EQ(forwarder.generateNmeaGSA(navigation).rfind("$GNGSA,A,1,10,", 0),
+        0u);
+}
+
+TEST(NmeaForwarder, GsvKeepsAzimuthBelow360AndLeavesOutSatellitesBelowHorizon)
+{
+    Navigation navigation = navigationWithFix();
+    navigation.satellites = {
+        SatelliteInfo{ .gnssId = EGnssId::GPS, .svId = 10, .cno = 30,
+            .elevation = 45, .azimuth = 360 },
+        SatelliteInfo{ .gnssId = EGnssId::GLONASS, .svId = 24, .cno = 0,
+            .elevation = -1, .azimuth = 358 } };
+    NmeaForwarder forwarder;
+
+    EXPECT_EQ(forwarder.generateNmeaGSV(navigation),
+        sentenceWithChecksum("GPGSV,1,1,1,10,45,000,30"));
+}

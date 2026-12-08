@@ -107,6 +107,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   NAV-PVT and NAV-DOP together with the satellites of the previous epoch.
   Messages now go to a working copy that is published whole on NAV-EOE, and
   MON-RF and MON-SPAN appear with the next epoch
+- Right after a start GSA for gpsd could give a 2D or 3D fix while GGA and RMC
+  said there was none. The GSA fix type now follows the fix status as well
+- GSV for gpsd could carry an azimuth of 360 and satellites below the horizon
+  with a negative elevation, outside the NMEA ranges. The azimuth is now 0 to
+  359, and satellites below the horizon are left out, as in the receiver's
+  own NMEA
 - The wait for the restart of the GNSS part of the receiver came only on the
   RTK HAT and not right after the change that needs it. It now follows every
   change of the signal configuration, on all HATs
