@@ -313,7 +313,7 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 | `timepulse(stop = {})` | Block until next timepulse; `false` when not enabled or stopped |
 | `timeMark()` | Return last `TimeMark` or `std::nullopt` (non-blocking) |
 | `waitAndGetFreshTimeMark(stop = {})` | Block until new TimeMark event arrives; `std::nullopt` without a time mark input or once stopped |
-| `startForwardForGpsd()` / `stopForwardForGpsd()` | NMEA forwarding to virtual serial port for gpsd |
+| `startForwardForGpsd(protocol = EGpsdProtocol::Ubx)` / `stopForwardForGpsd()` | Forwarding to a virtual serial port for gpsd: the receiver's UBX messages on `/dev/jimmypaputto/gnss`, or NMEA on `/dev/jimmypaputto/gnss-nmea` |
 | `joinForwardForGpsd()` | Block until forwarding is stopped (`stopForwardForGpsd()`, `shutdown()`, destruction) |
 | `getGpsdDevicePath()` | Virtual serial port path (for gpsd config), empty while forwarding is off |
 | `waitForEvent(event, timeout)` | Block until the next `EHatEvent` for at most `timeout`; `EWaitResult` says `Ready`, `Timeout` or `Stopped`. For code with work to do between waits; read the data with `navigation()` / `timeMark()` / `rtk()->base()->getCorrections()` |
@@ -538,7 +538,9 @@ The u-blox module outputs a configurable pulse signal on GPIO 5. Use `enableTime
 
 ### GPSD Integration
 
-The library can forward NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) to a virtual serial port for gpsd. Call `startForwardForGpsd()` to create the virtual TTY, then point gpsd at the path returned by `getGpsdDevicePath()`. Like a serial port, the TTY belongs to root and the `dialout` group with mode 0660 (0600 where there is no `dialout` group), so gpsd reads it as a member of `dialout`. As in the receiver's own NMEA, GGA and RMC have empty position, altitude, speed and course fields until the fix (GGA quality 0). The time fields stay empty until both `utc.valid` and `date.valid`, because gpsd cannot use a time of day without a date. RMC follows NMEA 4.10, with the positioning mode and the navigational status at the end. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
+The library can forward the receiver's own UBX messages to a virtual serial port for gpsd, which decodes them with its u-blox driver as if the receiver were wired to it. Call `startForwardForGpsd()` to create `/dev/jimmypaputto/gnss`, then point gpsd at the path returned by `getGpsdDevicePath()` and run it read-only (`gpsd -b`). Every epoch carries UBX-NAV-PVT, -NAV-EOE, -NAV-DOP and, where the HAT outputs them, -NAV-SAT and -NAV-HPPOSLLH; [examples/gpsd-integration](examples/gpsd-integration/README.md#what-gpsd-receives) explains the choice, with sources in gpsd's code. Like a serial port, the TTY belongs to root and the `dialout` group with mode 0660 (0600 where there is no `dialout` group), so gpsd reads it as a member of `dialout`. It is raw 8N1 at 460800 baud and carries data only while a reader has it open, so a reader never starts with a backlog of old epochs. The TIME HAT can also be used directly with gpsd via UART (`/dev/ttyAMA0`).
+
+`startForwardForGpsd(EGpsdProtocol::Nmea)` writes NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) built from the navigation data to `/dev/jimmypaputto/gnss-nmea` instead, one epoch per second, for readers that cannot decode UBX; gpsd gets more from UBX. As in the receiver's own NMEA, GGA and RMC have empty position, altitude, speed and course fields until the fix (GGA quality 0). The time fields stay empty until both `utc.valid` and `date.valid`, because gpsd cannot use a time of day without a date. RMC follows NMEA 4.10, with the positioning mode and the navigational status at the end. One protocol runs at a time.
 
 **USB shortcut (L1 HAT & RTK HAT):** The L1 GNSS HAT and L1/L5 RTK HAT have an exposed USB port connected directly to the u-blox module. Plug a USB cable from the HAT to the Raspberry Pi and the module appears as `/dev/ttyACM0` - gpsd can read it directly without the bridge daemon or the library. This is the simplest way to get gpsd running on these two HATs.
 
@@ -587,7 +589,7 @@ The library is multi-threaded. All navigation data access is mutex-protected, so
 | L1/L5 TIME (UART) | Up to 4 | epoll on UART, parser updates navigation, notifies your thread |
 | L1/L5 RTK (SPI+UART) | Up to 6 | Same as L1 for navigation + dedicated UART thread for RTCM3 corrections (UART opened only with an RTK configuration) |
 
-Optional threads: timepulse interrupt (GPIO 5), NMEA forwarder for gpsd.
+Optional threads: timepulse interrupt (GPIO 5), gpsd forwarder (UBX or NMEA).
 
 ## Project Structure
 

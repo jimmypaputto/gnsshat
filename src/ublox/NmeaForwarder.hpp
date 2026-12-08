@@ -5,61 +5,48 @@
 #ifndef JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 #define JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 
-#include <atomic>
+#include <cstdint>
 #include <string>
-#include <thread>
-#include <memory>
-#include <pty.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <termios.h>
-#include <sys/stat.h>
 
 #include "Navigation.hpp"
 #include "NavigationStore.hpp"
 #include "common/Notifier.hpp"
+#include "ublox/GpsdForwarder.hpp"
 
 
 namespace JimmyPaputto
 {
 
-class NmeaForwarder
+// Builds NMEA sentences from the navigation data and writes the first epoch
+// of every second to /dev/jimmypaputto/gnss-nmea.
+class NmeaForwarder final : public GpsdForwarder
 {
 public:
-    explicit NmeaForwarder();
-    ~NmeaForwarder();
+    static constexpr const char* devicePath = "/dev/jimmypaputto/gnss-nmea";
 
-    bool createVirtualTty();
-    void startForwarding(const NavigationStore& navigationStore,
+    NmeaForwarder(const NavigationStore& navigationStore,
         Notifier& navigationNotifier);
-    void stopForwarding();
-    // One joiner at a time; stopForwarding() and isRunning() may run alongside it.
-    void joinForwarding();
+    ~NmeaForwarder() override;
 
-    std::string getDevicePath() const { return devicePath_; }
-    bool isRunning() const;
+    EGpsdProtocol protocol() const override { return EGpsdProtocol::Nmea; }
 
-    std::string generateNmeaGGA(const Navigation& navigation);
-    std::string generateNmeaRMC(const Navigation& navigation);
-    std::string generateNmeaGSA(const Navigation& navigation);
-    std::string generateNmeaGSV(const Navigation& navigation);
-    std::string generateNmeaGST(const Navigation& navigation);
-    std::string generateNmeaZDA(const Navigation& navigation);
+    static std::string generateNmeaGGA(const Navigation& navigation);
+    static std::string generateNmeaRMC(const Navigation& navigation);
+    static std::string generateNmeaGSA(const Navigation& navigation);
+    static std::string generateNmeaGSV(const Navigation& navigation);
+    static std::string generateNmeaGST(const Navigation& navigation);
+    static std::string generateNmeaZDA(const Navigation& navigation);
 
 private:
-    void forwardingThread(const NavigationStore& navigationStore,
-        Notifier& navigationNotifier, std::stop_token stoken);
-    std::string calculateNmeaChecksum(const std::string& sentence);
-    std::string formatPosition(const PositionVelocityTime& pvt);
-    std::string formatLatitude(const double lat);
-    std::string formatLongitude(const double lon);
+    void forward(std::stop_token stoken) override;
 
-    int masterFd_;
-    int slaveFd_;
-    std::string devicePath_;
-    std::string ptyPath_;
-    std::jthread forwardingThread_;
-    std::atomic<bool> running_{false};
+    static std::string calculateNmeaChecksum(const std::string& sentence);
+    static std::string formatPosition(const PositionVelocityTime& pvt);
+    static std::string formatLatitude(const double lat);
+    static std::string formatLongitude(const double lon);
+
+    const NavigationStore& navigationStore_;
+    Notifier& navigationNotifier_;
 };
 
 }  // JimmyPaputto

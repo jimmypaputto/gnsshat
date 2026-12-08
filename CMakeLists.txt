@@ -129,6 +129,7 @@ set(LIB_SOURCES
     src/ublox/ubxmsg/IUbxMsg.cpp
     src/ublox/BaseConfig.cpp
     src/ublox/GnssConfig.cpp
+    src/ublox/GpsdForwarder.cpp
     src/ublox/NavigationStore.cpp
     src/ublox/NmeaForwarder.cpp
     src/ublox/Rtcm3Parser.cpp
@@ -142,7 +143,10 @@ set(LIB_SOURCES
     src/ublox/UbloxConfigRegistry.cpp
     src/ublox/UbxCallbacks.cpp
     src/ublox/UbxFactory.cpp
+    src/ublox/UbxForwarder.cpp
+    src/ublox/UbxFrameQueue.cpp
     src/ublox/UbxParser.cpp
+    src/ublox/VirtualSerialPort.cpp
     src/GnssHat.cpp
     src/GnssHat_C.cpp
 )
@@ -357,6 +361,7 @@ install(
 install(
     FILES
         src/GnssHat.hpp
+        src/EGpsdProtocol.hpp
         src/EHatEvents.hpp
         src/GnssHat.h
         src/Version.hpp

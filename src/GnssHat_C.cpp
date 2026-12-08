@@ -142,6 +142,9 @@ static_assert(static_cast<int>(ETimeMarkTimeBase::ReceiverTime) == JP_GNSS_TIME_
 static_assert(static_cast<int>(ETimeMarkTimeBase::GnssTime) == JP_GNSS_TIME_MARK_TIME_BASE_GNSS);
 static_assert(static_cast<int>(ETimeMarkTimeBase::UTC) == JP_GNSS_TIME_MARK_TIME_BASE_UTC);
 
+static_assert(static_cast<int>(EGpsdProtocol::Ubx) == JP_GNSS_GPSD_PROTOCOL_UBX);
+static_assert(static_cast<int>(EGpsdProtocol::Nmea) == JP_GNSS_GPSD_PROTOCOL_NMEA);
+
 namespace
 {
 
@@ -840,7 +843,8 @@ void jp_gnss_hat_disable_timepulse(jp_gnss_hat_t* hat)
     hat->instance->disableTimepulse();
 }
 
-bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat)
+bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat,
+    jp_gnss_gpsd_protocol_t protocol)
 {
     if (!hat)
         return false;
@@ -848,7 +852,12 @@ bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat)
     if (!hat->instance)
         return false;
 
-    return hat->instance->startForwardForGpsd();
+    if (protocol != JP_GNSS_GPSD_PROTOCOL_UBX
+        && protocol != JP_GNSS_GPSD_PROTOCOL_NMEA)
+        return false;
+
+    return hat->instance->startForwardForGpsd(
+        static_cast<EGpsdProtocol>(protocol));
 }
 
 void jp_gnss_hat_stop_forward_for_gpsd(jp_gnss_hat_t* hat)

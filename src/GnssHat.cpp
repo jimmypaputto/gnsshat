@@ -27,6 +27,8 @@
 #include "ublox/TxReady.hpp"
 #include "ublox/UartDriver.hpp"
 #include "ublox/Ublox.hpp"
+#include "ublox/UbxForwarder.hpp"
+#include "ublox/UbxFrameQueue.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 
 
@@ -96,7 +98,7 @@ public:
     Navigation navigation() const override;
     bool enableTimepulse() override;
     void disableTimepulse() override;
-    bool startForwardForGpsd() override;
+    bool startForwardForGpsd(EGpsdProtocol protocol) override;
     void stopForwardForGpsd() override;
     void joinForwardForGpsd() override;
     std::string getGpsdDevicePath() const override;
@@ -137,6 +139,8 @@ protected:
 
     std::unique_ptr<ICommDriver> commDriver_;
     NavigationStore navigationStore_;
+    // Before the parser and the gpsd forwarder, which both use it.
+    UbxFrameQueue ubxFrames_;
     std::unique_ptr<IUbloxConfigRegistry> configRegistry_;
     std::unique_ptr<UbxParser> ubxParser_;
     std::unique_ptr<IRunStrategy> runStrategy_;
@@ -146,8 +150,8 @@ protected:
     std::unique_ptr<Timepulse> timepulse_;
     // Shared so that joinForwardForGpsd() keeps the forwarder alive while
     // another thread stops or replaces it.
-    std::shared_ptr<NmeaForwarder> nmeaForwarder_;
-    mutable std::mutex nmeaForwarderMtx_;
+    std::shared_ptr<GpsdForwarder> gpsdForwarder_;
+    mutable std::mutex gpsdForwarderMtx_;
     Notifier txReadyNotifier_;
     Notifier timepulseNotifier_;
     Notifier navigationNotifier_;
@@ -196,7 +200,7 @@ public:
     {
         shutdownAndWaitForBlockingCalls();
         stopUbloxThread();
-        nmeaForwarder_.reset();
+        gpsdForwarder_.reset();
     }
 
     bool start(const GnssConfig& config) override
@@ -356,7 +360,7 @@ GnssHat::GnssHat(std::unique_ptr<ICommDriver>&& commDriver)
     ublox_(nullptr),
     txReady_(nullptr),
     timepulse_(nullptr),
-    nmeaForwarder_(nullptr)
+    gpsdForwarder_(nullptr)
 {
 }
 
@@ -366,7 +370,7 @@ GnssHat::~GnssHat()
     stopUbloxThread();
     txReady_.reset();
     timepulse_.reset();
-    nmeaForwarder_.reset();
+    gpsdForwarder_.reset();
 }
 
 template<class StartupStrategy>
@@ -482,7 +486,7 @@ bool GnssHat::start(const GnssConfig& config)
     }
     configRegistry_ = std::make_unique<UbloxConfigRegistry>(config_);
     ubxParser_ = std::make_unique<UbxParser>(
-        *configRegistry_, navigationStore_, timeMarkNotifier_
+        *configRegistry_, navigationStore_, timeMarkNotifier_, ubxFrames_
     );
     startupStrategy_ = std::make_unique<StartupStrategy>(
         *commDriver_, *configRegistry_, *ubxParser_
@@ -663,67 +667,87 @@ std::optional<TimeMark> GnssHat::waitAndGetFreshTimeMark(std::stop_token)
     return std::nullopt;
 }
 
-bool GnssHat::startForwardForGpsd()
+bool GnssHat::startForwardForGpsd(EGpsdProtocol protocol)
 {
-    std::lock_guard lock(nmeaForwarderMtx_);
+    std::lock_guard lock(gpsdForwarderMtx_);
     if (stopSource_.stop_requested())
     {
         fprintf(stderr, "[GNSS] HAT is shutting down, not forwarding\r\n");
         return false;
     }
 
-    if (nmeaForwarder_ && nmeaForwarder_->isRunning())
+    if (gpsdForwarder_ && gpsdForwarder_->isRunning())
     {
-        fprintf(stderr, "[GNSS] NMEA forwarding already active\r\n");
-        return true;
-    }
-
-    nmeaForwarder_ = std::make_shared<NmeaForwarder>();
-
-    if (!nmeaForwarder_->createVirtualTty())
-    {
-        fprintf(stderr, "[GNSS] Failed to create virtual TTY for GPSD\r\n");
-        nmeaForwarder_.reset();
+        if (gpsdForwarder_->protocol() == protocol)
+        {
+            fprintf(stderr, "[GNSS] gpsd forwarding already active\r\n");
+            return true;
+        }
+        fprintf(stderr, "[GNSS] gpsd forwarding already active on %s; "
+            "stop it before switching the protocol\r\n",
+            gpsdForwarder_->devicePath().c_str());
         return false;
     }
 
-    nmeaForwarder_->startForwarding(navigationStore_, navigationNotifier_);
+    std::shared_ptr<GpsdForwarder> forwarder;
+    switch (protocol)
+    {
+        case EGpsdProtocol::Ubx:
+            forwarder = std::make_shared<UbxForwarder>(ubxFrames_);
+            break;
+        case EGpsdProtocol::Nmea:
+            forwarder = std::make_shared<NmeaForwarder>(
+                navigationStore_, navigationNotifier_);
+            break;
+        default:
+            fprintf(stderr, "[GNSS] Unknown gpsd protocol %d\r\n",
+                static_cast<int>(protocol));
+            return false;
+    }
+
+    if (!forwarder->start())
+    {
+        fprintf(stderr, "[GNSS] Failed to create virtual TTY for gpsd\r\n");
+        return false;
+    }
+
+    gpsdForwarder_ = std::move(forwarder);
     return true;
 }
 
 void GnssHat::stopForwardForGpsd()
 {
-    std::lock_guard lock(nmeaForwarderMtx_);
-    if (nmeaForwarder_)
-        nmeaForwarder_->stopForwarding();
+    std::lock_guard lock(gpsdForwarderMtx_);
+    if (gpsdForwarder_)
+        gpsdForwarder_->stop();
 }
 
 void GnssHat::joinForwardForGpsd()
 {
     BlockingCalls::Call call(blockingCalls_);
-    std::shared_ptr<NmeaForwarder> forwarder;
+    std::shared_ptr<GpsdForwarder> forwarder;
     {
-        std::lock_guard lock(nmeaForwarderMtx_);
-        forwarder = nmeaForwarder_;
+        std::lock_guard lock(gpsdForwarderMtx_);
+        forwarder = gpsdForwarder_;
     }
     if (!forwarder)
         return;
 
-    forwarder->joinForwarding();
+    forwarder->join();
 
-    std::lock_guard lock(nmeaForwarderMtx_);
-    if (nmeaForwarder_ == forwarder)
+    std::lock_guard lock(gpsdForwarderMtx_);
+    if (gpsdForwarder_ == forwarder)
     {
-        nmeaForwarder_.reset();
+        gpsdForwarder_.reset();
         printf("[GNSS] GPSD forwarding stopped\n");
     }
 }
 
 std::string GnssHat::getGpsdDevicePath() const
 {
-    std::lock_guard lock(nmeaForwarderMtx_);
-    if (nmeaForwarder_ && nmeaForwarder_->isRunning())
-        return nmeaForwarder_->getDevicePath();
+    std::lock_guard lock(gpsdForwarderMtx_);
+    if (gpsdForwarder_ && gpsdForwarder_->isRunning())
+        return gpsdForwarder_->devicePath();
     return "";
 }
 

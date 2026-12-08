@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** gpsd got only NMEA rebuilt from the navigation data, one epoch
+  per second and rounded. `startForwardForGpsd()` now forwards the receiver's
+  own UBX-NAV-PVT, -EOE, -SAT, -DOP and -HPPOSLLH to `/dev/jimmypaputto/gnss`
+  for gpsd's u-blox driver; run gpsd read-only (`gpsd -b`)
+- **Breaking:** `startForwardForGpsd()` takes the protocol: `EGpsdProtocol`
+  (C `jp_gnss_gpsd_protocol_t`, a new argument of
+  `jp_gnss_hat_start_forward_for_gpsd()`; Python `protocol=GpsdProtocol`).
+  `Ubx` is the default, and `Nmea` writes NMEA to `/dev/jimmypaputto/gnss-nmea`
+- The gpsd ports claimed 9600 baud, too slow for a UBX epoch with a crowded
+  sky on a real UART. They report 460800 baud, which on a pty changes only what
+  readers see
+- `jpgnss2gpsd-bridge` forwards UBX and takes `--nmea` for NMEA, and
+  `configure_gpsd.sh` starts gpsd with `-b`
+
+### Fixed
+- gpsd starting after the forwarder read a backlog of old epochs kept in the
+  pty and could pair them with the wrong PPS edges. The forwarder writes only
+  while a reader has the device open and discards what the reader writes, so
+  gpsd's configuration commands no longer pile up in the pty either
+
 ## [3.0.0] - 2026-12-07
 
 ### Added
