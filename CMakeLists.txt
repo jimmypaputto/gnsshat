@@ -2,7 +2,7 @@
 
 cmake_minimum_required(VERSION 3.12)
 
-project(gnsshat VERSION 2.1.0)
+project(gnsshat VERSION 3.0.0)
 
 # Absolute paths to this project, so they stay correct when gnsshat is pulled
 # into another build with add_subdirectory or FetchContent -- CMAKE_SOURCE_DIR
@@ -126,11 +126,15 @@ set(LIB_SOURCES
     src/common/GpioInterruptLine.cpp
     src/common/JPGuard.cpp
     src/common/Utils.cpp
+    src/gpsd/GpsdForwarder.cpp
+    src/gpsd/NmeaForwarder.cpp
+    src/gpsd/UbxForwarder.cpp
+    src/gpsd/UbxFrameQueue.cpp
+    src/gpsd/VirtualSerialPort.cpp
     src/ublox/ubxmsg/IUbxMsg.cpp
     src/ublox/BaseConfig.cpp
     src/ublox/GnssConfig.cpp
     src/ublox/NavigationStore.cpp
-    src/ublox/NmeaForwarder.cpp
     src/ublox/Rtcm3Parser.cpp
     src/ublox/Rtcm3Store.cpp
     src/ublox/RTK.cpp
@@ -328,10 +332,12 @@ install(TARGETS gnsshat
 install(
     FILES
         src/ublox/DilutionOverPrecision.hpp
+        src/ublox/ECorrectionAge.hpp
         src/ublox/EDynamicModel.hpp
         src/ublox/EFixQuality.hpp
         src/ublox/EFixStatus.hpp
         src/ublox/EFixType.hpp
+        src/ublox/ERtkCorrections.hpp
         src/ublox/ERtkMode.hpp
         src/ublox/Geofence.hpp
         src/ublox/Geofencing.hpp
@@ -360,6 +366,13 @@ install(
         src/Version.hpp
     DESTINATION
         ${CMAKE_INSTALL_INCLUDEDIR}/jimmypaputto
+)
+
+install(
+    FILES
+        src/gpsd/EGpsdProtocol.hpp
+    DESTINATION
+        ${CMAKE_INSTALL_INCLUDEDIR}/jimmypaputto/gpsd
 )
 
 install(

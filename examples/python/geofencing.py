@@ -58,16 +58,6 @@ def confidence_level_to_str(level: int) -> str:
     return confidence_map.get(level, "Fatal error")
 
 
-def geofencing_status_to_str(status: int) -> str:
-    """Convert geofencing status to human readable string"""
-    return gnsshat.GeofencingStatus(status).name
-
-
-def geofence_status_to_str(status: int) -> str:
-    """Convert geofence status to human readable string"""
-    return gnsshat.GeofenceStatus(status).name
-
-
 def print_geofencing(geofencing):
     """Print geofencing configuration and status"""
     print("Geofencing:")
@@ -84,16 +74,13 @@ def print_geofencing(geofencing):
 
     print("  Navigation:")
 
-    status_str = geofencing_status_to_str(geofencing.nav.status)
-    print(f"    Geofencing status: {status_str}")
+    print(f"    Geofencing status: {geofencing.nav.status.name}")
     print(f"    Number of geofences: {geofencing.nav.number_of_geofences}")
     
-    combined_state_str = geofence_status_to_str(geofencing.nav.combined_state)
-    print(f"    Combined state: {combined_state_str}")
+    print(f"    Combined state: {geofencing.nav.combined_state.name}")
     
     for i, fence_status in enumerate(geofencing.nav.geofences):
-        status_str = geofence_status_to_str(fence_status)
-        print(f"      Geofence no {i+1}: {status_str}")
+        print(f"      Geofence no {i+1}: {fence_status.name}")
 
 
 def main():

@@ -1,0 +1,22 @@
+{
+    "measurement_rate_hz": 10,
+    "dynamic_model": "STATIONARY",
+    "geofencing": null,
+    "timepulse_pin_config": {
+        "active": true,
+        "fixed_pulse": {
+            "frequency": 1,
+            "pulse_width": 0.1
+        },
+        "pulse_when_no_fix": null,
+        "polarity": "RISING_EDGE"
+    },
+    "constellations": {
+        "gps": true,
+        "galileo": true,
+        "beidou": false,
+        "glonass": false,
+        "qzss": false,
+        "sbas": false
+    }
+}

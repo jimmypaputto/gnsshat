@@ -101,6 +101,7 @@ constexpr uint32_t CFG_MSGOUT_UBX_NAV_EOE_SPI      = 0x20910163;
 constexpr uint32_t CFG_MSGOUT_UBX_NAV_PVT_SPI      = 0x2091000a;
 constexpr uint32_t CFG_MSGOUT_UBX_NAV_SAT_SPI      = 0x20910019;
 constexpr uint32_t CFG_MSGOUT_UBX_NAV_GEOFENCE_SPI = 0x209100a5;
+constexpr uint32_t CFG_MSGOUT_UBX_NAV_HPPOSLLH_SPI = 0x20910037;
 
 constexpr uint32_t CFG_MSGOUT_RTCM_3X_TYPE1005_UART2 = 0x209102bf;
 constexpr uint32_t CFG_MSGOUT_RTCM_3X_TYPE1074_UART2 = 0x20910360;
@@ -134,6 +135,12 @@ constexpr uint32_t CFG_GEOFENCE_FENCE4_LAT  = 0x40240051;
 constexpr uint32_t CFG_GEOFENCE_FENCE4_LON  = 0x40240052;
 constexpr uint32_t CFG_GEOFENCE_FENCE4_RAD  = 0x40240053;
 
+constexpr uint32_t CFG_SIGNAL_GPS_ENA         = 0x1031001f;
+constexpr uint32_t CFG_SIGNAL_SBAS_ENA        = 0x10310020;
+constexpr uint32_t CFG_SIGNAL_GAL_ENA         = 0x10310021;
+constexpr uint32_t CFG_SIGNAL_BDS_ENA         = 0x10310022;
+constexpr uint32_t CFG_SIGNAL_QZSS_ENA        = 0x10310024;
+constexpr uint32_t CFG_SIGNAL_GLO_ENA         = 0x10310025;
 constexpr uint32_t CFG_SIGNAL_GPS_L5_ENA      = 0x10310004;
 constexpr uint32_t CFG_SIGNAL_GAL_E5A_ENA     = 0x10310009;
 constexpr uint32_t CFG_SIGNAL_QZSS_L5_ENA     = 0x10310017;

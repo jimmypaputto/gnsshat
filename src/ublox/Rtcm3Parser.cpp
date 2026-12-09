@@ -24,9 +24,6 @@ void Rtcm3Parser::parse(std::span<uint8_t> buffer,
     extractFrames(buffer, unfinishedFrame);
     for (auto frameIt = frames_.begin(); frameIt != endFrameIt_; frameIt++)
     {
-        if (frameIt->empty())
-            continue;
-
         const uint16_t frameId = getFrameId(*frameIt);
         rtcm3Store_.updateFrame(frameId, *frameIt);
     }
@@ -55,6 +52,14 @@ void Rtcm3Parser::extractFrames(std::span<uint8_t> buffer,
         if (available == 0)
             break;
 
+        const bool reservedBitsSet =
+            available > 1 && (frameBegin[1] & 0xFC) != 0;
+        if (reservedBitsSet)
+        {
+            searchFrom = frameBegin + 1;
+            continue;
+        }
+
         // Cut off by the end of the buffer: kept for the next read.
         if (available < headerSize || available < frameSizeAt(frameBegin))
         {
@@ -66,7 +71,13 @@ void Rtcm3Parser::extractFrames(std::span<uint8_t> buffer,
 
         const auto frameSize = frameSizeAt(frameBegin);
         const std::span<const uint8_t> frame(frameBegin, frameSize);
-        *endFrameIt_++ = checkFrame(frame) ? frame : std::span<const uint8_t>{};
+        if (!checkFrame(frame))
+        {
+            searchFrom = frameBegin + 1;
+            continue;
+        }
+
+        *endFrameIt_++ = frame;
         searchFrom = frameBegin + frameSize;
     }
 }

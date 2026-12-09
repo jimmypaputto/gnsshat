@@ -14,7 +14,7 @@ The application supports **three data source modes**:
 | Mode | Description | Requirements |
 |------|-------------|--------------|
 | `native` | Direct module communication via the GnssHat library (SPI) | Installed `jimmypaputto` (GnssHat) library |
-| `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss`) | `pyserial`, `pynmea2`, connected UART port |
+| `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss-nmea`) | `pyserial`, `pynmea2`, connected UART port |
 | `ros2` | ROS 2 topic subscription to `/gnss/navigation` | ROS 2 environment, `jp_gnss_hat_msgs` package |
 
 ---
@@ -48,7 +48,7 @@ Reads raw NMEA sentences from a serial port. Useful when the module is exposed a
 python3 app.py external_tty
 ```
 
-Default port: `/dev/jimmypaputto/gnss` @ 9600 baud (configurable via `SERIAL_PORT` / `BAUD_RATE` constants in `app.py`).
+Default port: `/dev/jimmypaputto/gnss-nmea` @ 921600 baud (configurable via `SERIAL_PORT` / `BAUD_RATE` constants in `app.py`), the NMEA device of `jpgnss2gpsd-bridge --nmea` from [gpsd-integration](../gpsd-integration/README.md). The bridge's default device, `/dev/jimmypaputto/gnss`, carries UBX, which this mode does not read.
 
 ### ROS 2 Mode
 
@@ -106,6 +106,7 @@ After startup, the server listens on port **5000**:
 | **Terrain Map** | OpenStreetMap (Leaflet) — real-time position on a terrain map. |
 | **Sky View** | Polar sky plot with satellites (elevation/azimuth), color-coded by constellation (GPS, Galileo, GLONASS, BeiDou, SBAS, QZSS). Includes a table of tracked satellites. Available in `native` and `ros2` modes. |
 | **RF Analyzer** | Live spectrum (MON-SPAN) plus RF status (MON-RF): jamming, AGC, noise per band. Available in `native` and `ros2` modes. |
+| **Topics** | The ROS 2 topics: first those the GNSS node publishes and subscribes to, the others after ticking *Topics of other nodes too*. A click shows the newest message of the topic as a tree of fields (up to 4 updates a second) with its rate, size and QoS; long arrays are cut. The message type has to be installed on the machine that runs the app. Available in `ros2` mode only. |
 
 Every chart has a light / dark theme toggle (🌙 / ☀️) in its toolbar; the
 choice is persisted per-chart in `localStorage`. Dark is the default.
@@ -125,16 +126,28 @@ choice is persisted per-chart in `localStorage`. Dark is the default.
 
 The **Configuration** tab allows reading and changing the GNSS module configuration live:
 
-- **Measurement Rate** — measurement frequency (1–25 Hz)
+- **Measurement Rate** — measurement frequency; the form shows the highest rate the HAT allows with the chosen constellations, see [Measurement rate limits](../../README.md#measurement-rate-limits)
+- **Constellations** — GPS, Galileo, BeiDou, GLONASS (not on the TIME HAT), QZSS and SBAS; all of them on sends `null`, the library default. In `ros2` mode the section shows only when the node's `GnssConfig` has the constellations
 - **Dynamic Model** — dynamic model (Stationary, Pedestrian, Automotive, Sea, Airborne, Bike, E-Scooter, …)
 - **Timepulse Pin** — PPS pulse configuration (frequency, pulse width, polarity, no-fix mode)
 - **Geofencing** — define geofence zones (lat/lon/radius, confidence level)
 - **RTK** — RTK mode (Base/Rover), base configuration (Survey-In or Fixed Position ECEF/LLA); in `ros2` mode also the corrections set the base publishes (Full MSM7 / Tiny MSM4)
-- **ROS 2** — ROS-specific options: publish standard topics, save to the node's YAML *(ros2 only)*. NTRIP of the node is set only in its YAML (`rtk.ntrip`)
+- **ROS 2** — ROS-specific options: publish standard topics, save to the node's YAML *(ros2 only)*. The node's own NTRIP is set only in its YAML (`rtk.ntrip`); the NTRIP tab below is the app's own
 
 Buttons:
 - **📥 Load Config** — reads the current configuration from the module/node
 - **🚀 Send Config** — sends a new configuration (with a progress bar)
+
+### NTRIP (RTK HAT, native / ros2)
+
+The **NTRIP** tab follows the RTK mode set in the Configuration tab:
+
+- **Rover** — NTRIP client: receives corrections from a caster and passes them to the receiver. It can list the caster's mountpoints and sends the position (GGA) to it
+- **Base** — NTRIP caster, which serves the base's corrections or relays a base station that connects to it, and NTRIP server, which pushes the corrections to a remote caster
+
+In `ros2` mode the app runs NTRIP itself (`ntrip.py`, plain Python) and exchanges the corrections with the node over `/gnss/rtk/corrections`. The client publishes what it receives and the rover node applies it; the caster and the server send what the base node publishes, once a second after the base has its position. Do not use it together with the node's own NTRIP (`rtk.ntrip` in its YAML): the rover would get corrections from two sources. The tab warns when another node publishes on that topic.
+
+Passwords are never sent back to the browser, so after reloading the page type them in again before you reconnect.
 
 ### Other
 
@@ -148,6 +161,8 @@ Buttons:
 ```
 Visualization/
 ├── app.py                 # Flask server + data source logic
+├── ntrip.py               # NTRIP client, caster and server of ros2 mode (plain Python)
+├── ros2_topics.py         # Topics tab: topic list and messages (ros2 mode)
 ├── requirements.txt       # Python dependencies
 ├── res/
 │   └── NazwaStos.svg      # Logo
@@ -156,7 +171,8 @@ Visualization/
 │   │   └── style.css      # UI styles
 │   └── js/
 │       ├── map.js         # Relative map, sky view, RF analyzer, app wiring
-│       └── altitude.js    # Altitude tape (vertical one-axis altimeter)
+│       ├── altitude.js    # Altitude tape (vertical one-axis altimeter)
+│       └── topics.js      # Topics tab (ros2 mode)
 └── templates/
     └── index.html          # HTML template (Jinja2, conditional rendering by mode)
 ```

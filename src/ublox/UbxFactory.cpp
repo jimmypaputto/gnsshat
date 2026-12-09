@@ -21,6 +21,7 @@ UbxFactory::UbxFactory()
     messages_[to_underlying(UBX_NAV_DOP)] = &navDop_;
     messages_[to_underlying(UBX_NAV_EOE)] = &navEoe_;
     messages_[to_underlying(UBX_NAV_GEOFENCE)] = &navGeofence_;
+    messages_[to_underlying(UBX_NAV_HPPOSLLH)] = &navHpposllh_;
     messages_[to_underlying(UBX_NAV_PVT)] = &navPvt_;
     messages_[to_underlying(UBX_NAV_SAT)] = &navSat_;
     messages_[to_underlying(UBX_TIM_TM2)] = &timTm2_;

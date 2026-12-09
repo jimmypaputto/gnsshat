@@ -166,7 +166,7 @@ void printNavigationTable(const Navigation& navigation, const std::string& hatNa
     printTableRow("Fix Quality", Utils::eFixQuality2string(navigation.pvt.fixQuality));
     printTableRow("Fix Status", Utils::eFixStatus2string(navigation.pvt.fixStatus));
     printTableRow("Fix Type", Utils::eFixType2string(navigation.pvt.fixType));
-    printTableRow("Visible Satellites", std::to_string(navigation.pvt.visibleSatellites));
+    printTableRow("Satellites Used In Fix", std::to_string(navigation.pvt.satellitesUsedInFix));
     printTableRow("Time Accuracy", std::to_string(navigation.pvt.utc.accuracy) + " nanoseconds");
     
     printf("+");
@@ -200,6 +200,9 @@ void printNavigationTable(const Navigation& navigation, const std::string& hatNa
     drawHorizontalLine(42, '-');
     printf("+\n");
     
+    printTableRow("Velocity North", formatDouble(navigation.pvt.velocityNorth, 3) + " m/s");
+    printTableRow("Velocity East", formatDouble(navigation.pvt.velocityEast, 3) + " m/s");
+    printTableRow("Velocity Down", formatDouble(navigation.pvt.velocityDown, 3) + " m/s");
     printTableRow("Speed Over Ground", formatDouble(navigation.pvt.speedOverGround, 2) + " m/s");
     printTableRow("Speed Accuracy", formatDouble(navigation.pvt.speedAccuracy, 2) + " m/s");
     printTableRow("Heading", formatDouble(navigation.pvt.heading, 2) + "°");

@@ -2,7 +2,6 @@
  * Jimmy Paputto 2026
  */
 
-#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -41,11 +40,12 @@ GnssConfig createSurveyInConfig()
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
-                }
+                },
+                .corrections = ERtkCorrections::Full
             }
         }
     };
@@ -65,7 +65,7 @@ GnssConfig createFixedPositionConfig_Lla()
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::FixedPosition {
                     .position = BaseConfig::FixedPosition::Lla {
                         .latitude_deg  = 52.232222222,
@@ -73,7 +73,8 @@ GnssConfig createFixedPositionConfig_Lla()
                         .height_m      = 110.0
                     },
                     .positionAccuracy_m = 0.5
-                }
+                },
+                .corrections = ERtkCorrections::Full
             }
         }
     };
@@ -93,7 +94,7 @@ GnssConfig createFixedPositionConfig_Ecef()
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::FixedPosition {
                     .position = BaseConfig::FixedPosition::Ecef {
                         .x_m = 3656215.987,
@@ -101,7 +102,8 @@ GnssConfig createFixedPositionConfig_Ecef()
                         .z_m = 5049982.321
                     },
                     .positionAccuracy_m = 0.5
-                }
+                },
+                .corrections = ERtkCorrections::Full
             }
         }
     };
@@ -175,39 +177,35 @@ auto main(int argc, char* argv[]) -> int
 
     while (const auto navigation = ubxHat->waitAndGetFreshNavigation())
     {
-        const auto& pvt = navigation->pvt;
-        const auto fixStatus = pvt.fixType;
+        const auto fixType = navigation->pvt.fixType;
+        const auto time = Utils::utcTimeFromGnss_ISO8601(navigation->pvt);
+        if (fixType == EFixType::TimeOnlyFix)
+        {
+            printf("[%s] RTK Base ready with TimeOnlyFix\r\n", time.c_str());
+            break;
+        }
+
+        printf(
+            "[%s] Fix status: %s, waiting for TimeOnlyFix for RTK Base\r\n",
+            time.c_str(),
+            Utils::eFixType2string(fixType).c_str()
+        );
+    }
+
+    const auto* rtkBase = ubxHat->rtk()->base();
+    while (const auto corrections = rtkBase->waitAndGetFreshCorrections())
+    {
+        const auto pvt = ubxHat->navigation().pvt;
         const auto time = Utils::utcTimeFromGnss_ISO8601(pvt);
-        if (fixStatus != EFixType::TimeOnlyFix)
-        {
-            printf(
-                "[%s] Fix status: %s, waiting for TimeOnlyFix for RTK Base\r\n",
-                time.c_str(),
-                Utils::eFixType2string(fixStatus).c_str()
-            );
-        }
-        else
-        {
-            printf(
-                "[%s] RTK Base ready with TimeOnlyFix\r\n",
-                time.c_str()
-            );
-            const auto rtcm3Frames =
-                ubxHat->rtk()->base()->getFullCorrections();
+        for (const auto& frame : *corrections)
+            printFrame(frame, time);
 
-            std::for_each(
-                rtcm3Frames.cbegin(),
-                rtcm3Frames.cend(),
-                [&time](const auto& f) { printFrame(f, time); }
-            );
+        caster.feed(*corrections);
+        caster.updatePosition(pvt.latitude, pvt.longitude);
 
-            caster.feed(rtcm3Frames);
-            caster.updatePosition(pvt.latitude, pvt.longitude);
-
-            if (caster.clientCount() > 0)
-                printf("[%s] Broadcasting to %zu client(s)\r\n",
-                       time.c_str(), caster.clientCount());
-        }
+        if (caster.clientCount() > 0)
+            printf("[%s] Broadcasting to %zu client(s)\r\n",
+                   time.c_str(), caster.clientCount());
     }
 
     signalsInterrupt.join();

@@ -54,6 +54,9 @@
                         {% if mode == 'native' %}
                         <button class="map-tab" data-tab="system">🖥️ System</button>
                         {% endif %}
+                        {% if mode == 'ros2' %}
+                        <button class="map-tab" data-tab="topics">💬 Topics</button>
+                        {% endif %}
                     </div>
                     <button type="button" class="map-tab-nav" id="map-tab-next" aria-label="Next tab">›</button>
                 </div>
@@ -225,6 +228,35 @@
                 </div>
                 {% endif %}
 
+                {% if mode == 'ros2' %}
+                <!-- Topics - ROS 2 topics and the messages of one of them -->
+                <div id="topics-map" class="map-view" style="display: none;">
+                    <div class="topics-layout">
+                        <div class="topics-list-wrap">
+                            <input type="search" id="topics-filter" class="cfg-input" placeholder="Search" aria-label="Search topics">
+                            <label class="topics-scope">
+                                <input type="checkbox" id="topics-all">
+                                Topics of other nodes too
+                            </label>
+                            <div id="topics-list" class="topics-list"></div>
+                        </div>
+                        <div class="topics-view">
+                            <div class="topics-view-header">
+                                <div class="topics-view-title">
+                                    <div id="topic-name" class="topic-name"></div>
+                                    <div id="topic-type" class="topic-type"></div>
+                                </div>
+                                <button type="button" id="topic-pause" class="btn-reset" hidden>Pause</button>
+                            </div>
+                            <div id="topic-stats" class="topic-stats"></div>
+                            <div id="topic-message" class="topic-message">
+                                <p class="topic-note">Choose a topic from the list to see its messages.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if mode == 'native' %}
                 <!-- System - UBX-MON-SYS health + UBX-MON-VER firmware -->
                 <div id="system-map" class="map-view" style="display: none;">
@@ -343,7 +375,7 @@
                     <div class="data-tabs">
                         <button class="data-tab active" data-dtab="navdata">📊 Navigation Data</button>
                         <button class="data-tab" data-dtab="config">⚙️ Configuration</button>
-                        {% if mode == 'native' and hat_name == 'L1/L5 GNSS RTK HAT' %}
+                        {% if mode in ['native', 'ros2'] and hat_name == 'L1/L5 GNSS RTK HAT' %}
                         <button class="data-tab" data-dtab="ntrip">📡 NTRIP</button>
                         {% endif %}
                     </div>
@@ -610,6 +642,23 @@
                                 <label for="cfg-rate">Rate (Hz)</label>
                                 <input type="number" id="cfg-rate" min="1" max="25" value="1" class="cfg-input cfg-input-sm">
                             </div>
+                            <div class="cfg-hint" id="cfg-rate-limit"></div>
+                        </fieldset>
+
+                        <!-- Constellations -->
+                        <fieldset class="cfg-section" id="cfg-constellations-section">
+                            <legend>🌍 Constellations</legend>
+                            <div class="cfg-constellations">
+                                <label><input type="checkbox" id="cfg-const-gps" class="cfg-checkbox" checked> GPS</label>
+                                <label><input type="checkbox" id="cfg-const-galileo" class="cfg-checkbox" checked> Galileo</label>
+                                <label><input type="checkbox" id="cfg-const-beidou" class="cfg-checkbox" checked> BeiDou</label>
+                                {% if hat_name != 'L1/L5 GNSS TIME HAT' %}
+                                <label><input type="checkbox" id="cfg-const-glonass" class="cfg-checkbox" checked> GLONASS</label>
+                                {% endif %}
+                                <label><input type="checkbox" id="cfg-const-qzss" class="cfg-checkbox" checked> QZSS</label>
+                                <label><input type="checkbox" id="cfg-const-sbas" class="cfg-checkbox" checked> SBAS</label>
+                            </div>
+                            <div class="cfg-hint">At least one of GPS, Galileo, BeiDou and GLONASS. QZSS and SBAS need GPS. Fewer constellations allow a higher measurement rate.</div>
                         </fieldset>
 
                         <!-- Dynamic Model -->
@@ -1051,7 +1100,7 @@
                 </div>
                 {% endif %}
 
-                {% if mode == 'native' and hat_name == 'L1/L5 GNSS RTK HAT' %}
+                {% if mode in ['native', 'ros2'] and hat_name == 'L1/L5 GNSS RTK HAT' %}
                 <!-- NTRIP pane (Client for Rover, Caster for Base) -->
                 <div id="ntrip-pane" class="data-pane" style="display:none;">
                     <div class="config-form">
@@ -1332,6 +1381,9 @@
     <script src="{{ url_for('static', filename='js/nav-filter-preview.js') }}"></script>
     {% if mode == 'native' %}
     <script src="{{ url_for('static', filename='js/system.js') }}"></script>
+    {% endif %}
+    {% if mode == 'ros2' %}
+    <script src="{{ url_for('static', filename='js/topics.js') }}"></script>
     {% endif %}
 </body>
 </html>

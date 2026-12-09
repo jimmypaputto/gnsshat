@@ -40,7 +40,8 @@ def create_survey_in_config() -> dict:
                 'survey_in': {
                     'minimum_observation_time_s': 120,
                     'required_position_accuracy_m': 50.0
-                }
+                },
+                'corrections': gnsshat.RtkCorrections.FULL
             }
         }
     }
@@ -73,7 +74,8 @@ def create_fixed_position_lla_config() -> dict:
                         'height_m': 110.0
                     },
                     'position_accuracy_m': 0.5
-                }
+                },
+                'corrections': gnsshat.RtkCorrections.FULL
             }
         }
     }
@@ -106,7 +108,8 @@ def create_fixed_position_ecef_config() -> dict:
                         'z_m': 5049982.321
                     },
                     'position_accuracy_m': 0.5
-                }
+                },
+                'corrections': gnsshat.RtkCorrections.FULL
             }
         }
     }
@@ -154,19 +157,17 @@ def main():
             caster.start()
 
             while (nav := hat.wait_and_get_fresh_navigation()) is not None:
-                fix_type = gnsshat.FixType(nav.pvt.fix_type)
+                if nav.pvt.fix_type == gnsshat.FixType.TIME_ONLY_FIX:
+                    print("\nRTK Base ready with TIME_ONLY_FIX")
+                    break
 
-                if fix_type != gnsshat.FixType.TIME_ONLY_FIX:
-                    print(f"Fix type: {fix_type.name}, "
-                          f"waiting for TIME_ONLY_FIX for RTK Base")
-                    continue
+                print(f"Fix type: {nav.pvt.fix_type.name}, "
+                      f"waiting for TIME_ONLY_FIX for RTK Base")
 
-                print("\nRTK Base ready with TIME_ONLY_FIX")
-                corrections = hat.rtk_get_full_corrections()
-                if not corrections:
-                    print("RTK corrections not available yet")
-                    continue
-
+            rtk_base = hat.rtk.base
+            while (corrections :=
+                   rtk_base.wait_and_get_fresh_corrections()) is not None:
+                nav = hat.get_navigation()
                 for frame in corrections:
                     print_rtcm3_frame(frame, str(nav.pvt.utc_time))
 

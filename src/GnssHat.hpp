@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+#include "gpsd/EGpsdProtocol.hpp"
 #include "ublox/GnssConfig.hpp"
 #include "ublox/Navigation.hpp"
 #include "ublox/RTK.hpp"
@@ -49,7 +50,8 @@ public:
 
     virtual IRtk* rtk() = 0;
 
-    virtual bool startForwardForGpsd() = 0;
+    virtual bool startForwardForGpsd(
+        EGpsdProtocol protocol = EGpsdProtocol::Ubx) = 0;
     virtual void stopForwardForGpsd() = 0;
     // Blocks until gpsd forwarding is stopped: by stopForwardForGpsd(), by
     // shutdown(), or by the destruction of this instance.
@@ -82,9 +84,10 @@ public:
 
     // Blocks until the next `event` like the waits above, but for at most
     // `timeout`, for code that has work to do between waits, e.g. a language
-    // binding running signal handlers. Ready: read the data with navigation()
-    // or timeMark(). Stopped: the event will never come, in the same cases in
-    // which the waits above return std::nullopt / false.
+    // binding running signal handlers. Ready: read the data with navigation(),
+    // timeMark() or rtk()->base()->getCorrections(). Stopped: the event will
+    // never come, in the same cases in which the waits above return
+    // std::nullopt / false.
     virtual EWaitResult waitForEvent(EHatEvent event,
         std::chrono::milliseconds timeout) = 0;
 
@@ -126,6 +129,7 @@ std::string eBand2string(const EGnssBand e);
 std::string eFixQuality2string(const EFixQuality e);
 std::string eFixStatus2string(const EFixStatus e);
 std::string eFixType2string(const EFixType e);
+std::string correctionAge2string(const ECorrectionAge e);
 std::string jammingState2string(const EJammingState e);
 std::string antennaStatus2string(const EAntennaStatus e);
 std::string antennaPower2string(const EAntennaPower e);

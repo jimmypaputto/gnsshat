@@ -12,7 +12,6 @@
  *   ./rtk-server <caster_host> <port> <mountpoint> [username] [password]
  */
 
-#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <memory>
@@ -70,11 +69,12 @@ int main(int argc, char* argv[])
         .geofencing = std::nullopt,
         .rtk = RtkConfig {
             .mode = ERtkMode::Base,
-            .base = BaseConfig {
+            .base = RtkBaseConfig {
                 .mode = BaseConfig::SurveyIn {
                     .minimumObservationTime_s = 120,
                     .requiredPositionAccuracy_m = 50.0
-                }
+                },
+                .corrections = ERtkCorrections::Full
             }
         }
     };
@@ -109,19 +109,15 @@ int main(int argc, char* argv[])
     // ── Main loop ───────────────────────────────────────────────────
     while (const auto nav = hat->waitAndGetFreshNavigation())
     {
-        if (nav->pvt.fixType != EFixType::TimeOnlyFix)
-        {
-            std::printf("Waiting for TimeOnlyFix...\n");
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-            continue;
-        }
+        if (nav->pvt.fixType == EFixType::TimeOnlyFix)
+            break;
 
-        auto corrections = hat->rtk()->base()->getFullCorrections();
-        if (!corrections.empty())
-            server.feed(corrections);
-
-        std::this_thread::sleep_for(std::chrono::seconds(1));
+        std::printf("Waiting for TimeOnlyFix...\n");
     }
+
+    const auto* rtkBase = hat->rtk()->base();
+    while (const auto corrections = rtkBase->waitAndGetFreshCorrections())
+        server.feed(*corrections);
 
     signalsInterrupt.join();
 

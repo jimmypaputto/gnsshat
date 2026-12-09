@@ -4,7 +4,9 @@
 
 #include <Python.h>
 #include <structmember.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "GnssHat.h"
@@ -28,6 +30,9 @@ static PyTypeObject DateType;
 static PyTypeObject TimeMarkType;
 static PyTypeObject SystemHealthType;
 static PyTypeObject MonVerType;
+static PyTypeObject RtkType;
+static PyTypeObject RtkBaseType;
+static PyTypeObject RtkRoverType;
 
 typedef struct
 {
@@ -47,18 +52,22 @@ typedef struct
     uint32_t iTOW;
     double latitude;
     double longitude;
-    float altitude;
-    float altitude_msl;
+    double altitude;
+    double altitude_msl;
+    float velocity_north;
+    float velocity_east;
+    float velocity_down;
     float speed_over_ground;
     float speed_accuracy;
     float heading;
     float heading_accuracy;
-    uint8_t visible_satellites;
+    uint8_t satellites_used_in_fix;
     float horizontal_accuracy;
     float vertical_accuracy;
     int fix_quality;
     int fix_status;
     int fix_type;
+    int last_correction_age;
     PyObject* utc_time;   /* UtcTime object */
     PyObject* date;       /* Date object    */
 } PositionVelocityTime;
@@ -71,6 +80,8 @@ typedef struct
     uint8_t seconds;
     int32_t nano;
     PyObject* valid;      /* bool */
+    bool fully_resolved;
+    bool confirmed;
     int32_t accuracy;
 } UtcTime;
 
@@ -81,6 +92,7 @@ typedef struct
     uint8_t month;
     uint16_t year;
     PyObject* valid;      /* bool */
+    bool confirmed;
 } Date;
 
 typedef struct
@@ -130,7 +142,7 @@ typedef struct
     uint8_t mag_i;
     short ofs_q;  /* T_BYTE is unsigned on ARM */
     uint8_t mag_q;
-    uint8_t gnss_band;
+    int gnss_band;
 } RfBlock;
 
 typedef struct
@@ -258,6 +270,45 @@ typedef struct
     PyObject* geofences;
 } GnssConfig;
 
+static PyObject* FixQualityEnum;
+static PyObject* FixStatusEnum;
+static PyObject* FixTypeEnum;
+static PyObject* CorrectionAgeEnum;
+static PyObject* RfBandEnum;
+static PyObject* JammingStateEnum;
+static PyObject* AntennaStatusEnum;
+static PyObject* AntennaPowerEnum;
+static PyObject* GeofenceStatusEnum;
+static PyObject* GeofencingStatusEnum;
+static PyObject* GnssIdEnum;
+static PyObject* SvQualityEnum;
+static PyObject* TimeMarkModeEnum;
+static PyObject* TimeMarkRunEnum;
+static PyObject* TimeMarkTimeBaseEnum;
+static PyObject* BootTypeEnum;
+
+typedef struct
+{
+    Py_ssize_t offset;
+    PyObject** enum_type;
+} EnumField;
+
+static PyObject* enum_member(PyObject* enum_type, int value)
+{
+    PyObject* member = PyObject_CallFunction(enum_type, "i", value);
+    if (member || !PyErr_ExceptionMatches(PyExc_ValueError))
+        return member;
+
+    PyErr_Clear();
+    return PyLong_FromLong(value);
+}
+
+static PyObject* EnumField_get(PyObject* self, void* closure)
+{
+    const EnumField* field = (const EnumField*)closure;
+    return enum_member(*field->enum_type, *(int*)((char*)self + field->offset));
+}
+
 /* ---- UtcTime ---- */
 
 static PyObject* UtcTime_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
@@ -271,6 +322,8 @@ static PyObject* UtcTime_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
         self->nano = 0;
         self->valid = Py_False;
         Py_INCREF(Py_False);
+        self->fully_resolved = false;
+        self->confirmed = false;
         self->accuracy = 0;
     }
     return (PyObject*)self;
@@ -284,11 +337,14 @@ static void UtcTime_dealloc(UtcTime* self)
 
 static PyObject* UtcTime_str(UtcTime* self)
 {
-    char buffer[128];
+    char buffer[192];
     snprintf(buffer, sizeof(buffer),
-        "%02d:%02d:%02d (nano=%d ns, valid=%s, accuracy=%d ns)",
+        "%02d:%02d:%02d (nano=%d ns, valid=%s, fully_resolved=%s, "
+        "confirmed=%s, accuracy=%d ns)",
         self->hours, self->minutes, self->seconds, self->nano,
         PyObject_IsTrue(self->valid) ? "True" : "False",
+        self->fully_resolved ? "True" : "False",
+        self->confirmed ? "True" : "False",
         self->accuracy);
     return PyUnicode_FromString(buffer);
 }
@@ -300,7 +356,13 @@ static PyMemberDef UtcTime_members[] = {
     {"nano",     T_INT,   offsetof(UtcTime, nano),     0,
         "Signed fraction of the second in ns: the epoch time is "
         "hours:minutes:seconds + nano"},
-    {"valid",    T_OBJECT_EX, offsetof(UtcTime, valid), 0, "Time validity flag"},
+    {"valid",    T_OBJECT_EX, offsetof(UtcTime, valid), 0,
+        "True when the receiver has a time of day (UBX-NAV-PVT validTime)"},
+    {"fully_resolved", T_BOOL, offsetof(UtcTime, fully_resolved), 0,
+        "True when no ambiguity of whole seconds is left"},
+    {"confirmed", T_BOOL, offsetof(UtcTime, confirmed), 0,
+        "True when a second, independent source confirmed the time; False "
+        "also on a receiver that does not report confirmation"},
     {"accuracy", T_INT,   offsetof(UtcTime, accuracy), 0, "Time accuracy in ns"},
     {NULL}
 };
@@ -331,6 +393,7 @@ static PyObject* Date_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
         self->year = 0;
         self->valid = Py_False;
         Py_INCREF(Py_False);
+        self->confirmed = false;
     }
     return (PyObject*)self;
 }
@@ -343,10 +406,11 @@ static void Date_dealloc(Date* self)
 
 static PyObject* Date_str(Date* self)
 {
-    char buffer[64];
-    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d (valid=%s)",
+    char buffer[80];
+    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d (valid=%s, confirmed=%s)",
         self->year, self->month, self->day,
-        PyObject_IsTrue(self->valid) ? "True" : "False");
+        PyObject_IsTrue(self->valid) ? "True" : "False",
+        self->confirmed ? "True" : "False");
     return PyUnicode_FromString(buffer);
 }
 
@@ -354,7 +418,11 @@ static PyMemberDef Date_members[] = {
     {"day",   T_UBYTE,  offsetof(Date, day),   0, "Day of month (1-31)"},
     {"month", T_UBYTE,  offsetof(Date, month), 0, "Month (1-12)"},
     {"year",  T_USHORT, offsetof(Date, year),  0, "Year"},
-    {"valid", T_OBJECT_EX, offsetof(Date, valid), 0, "Date validity flag"},
+    {"valid", T_OBJECT_EX, offsetof(Date, valid), 0,
+        "True when the receiver has a date (UBX-NAV-PVT validDate)"},
+    {"confirmed", T_BOOL, offsetof(Date, confirmed), 0,
+        "True when a second, independent source confirmed the date; False "
+        "also on a receiver that does not report confirmation"},
     {NULL}
 };
 
@@ -462,10 +530,7 @@ static PyObject* TimeMark_str(TimeMark* self)
 
 static PyMemberDef TimeMark_members[] = {
     {"channel",              T_UBYTE,     offsetof(TimeMark, channel),              0, "Time mark channel"},
-    {"mode",                 T_INT,       offsetof(TimeMark, mode),                 0, "Mode (use TimeMarkMode IntEnum)"},
-    {"run",                  T_INT,       offsetof(TimeMark, run),                  0, "Run state (use TimeMarkRun IntEnum)"},
     {"new_falling_edge",     T_OBJECT_EX, offsetof(TimeMark, new_falling_edge),     0, "New falling edge detected"},
-    {"time_base",            T_INT,       offsetof(TimeMark, time_base),            0, "Time base (use TimeMarkTimeBase IntEnum)"},
     {"utc_available",        T_OBJECT_EX, offsetof(TimeMark, utc_available),        0, "UTC available"},
     {"time_valid",           T_OBJECT_EX, offsetof(TimeMark, time_valid),           0, "Time valid"},
     {"new_rising_edge",      T_OBJECT_EX, offsetof(TimeMark, new_rising_edge),      0, "New rising edge detected"},
@@ -477,6 +542,26 @@ static PyMemberDef TimeMark_members[] = {
     {"tow_falling_ms",       T_UINT,      offsetof(TimeMark, tow_falling_ms),       0, "TOW of falling edge (ms)"},
     {"tow_sub_falling_ns",   T_UINT,      offsetof(TimeMark, tow_sub_falling_ns),   0, "Sub-millisecond TOW of falling edge (ns)"},
     {"accuracy_estimate_ns", T_UINT,      offsetof(TimeMark, accuracy_estimate_ns), 0, "Accuracy estimate (ns)"},
+    {NULL}
+};
+
+static EnumField TimeMark_mode = {
+    offsetof(TimeMark, mode), &TimeMarkModeEnum
+};
+static EnumField TimeMark_run = {
+    offsetof(TimeMark, run), &TimeMarkRunEnum
+};
+static EnumField TimeMark_time_base = {
+    offsetof(TimeMark, time_base), &TimeMarkTimeBaseEnum
+};
+
+static PyGetSetDef TimeMark_getset[] = {
+    {"mode", EnumField_get, NULL, "Mode (TimeMarkMode)",
+        &TimeMark_mode},
+    {"run", EnumField_get, NULL, "Run state (TimeMarkRun)",
+        &TimeMark_run},
+    {"time_base", EnumField_get, NULL, "Time base (TimeMarkTimeBase)",
+        &TimeMark_time_base},
     {NULL}
 };
 
@@ -492,6 +577,7 @@ static PyTypeObject TimeMarkType = {
     .tp_str = (reprfunc)TimeMark_str,
     .tp_repr = (reprfunc)TimeMark_str,
     .tp_members = TimeMark_members,
+    .tp_getset = TimeMark_getset,
 };
 
 static PyObject* Geofence_new(PyTypeObject* type, PyObject* args,
@@ -574,27 +660,6 @@ static PyMemberDef RfBlock_members[] = {
         "RF band ID"
     },
     {
-        "jamming_state",
-        T_INT,
-        offsetof(RfBlock, jamming_state),
-        0,
-        "Jamming state"
-    },
-    {
-        "antenna_status",
-        T_INT,
-        offsetof(RfBlock, antenna_status),
-        0,
-        "Antenna status"
-    },
-    {
-        "antenna_power",
-        T_INT,
-        offsetof(RfBlock, antenna_power),
-        0,
-        "Antenna power"
-    },
-    {
         "post_status",
         T_UINT,
         offsetof(RfBlock, post_status),
@@ -650,13 +715,31 @@ static PyMemberDef RfBlock_members[] = {
         0,
         "Q magnitude"
     },
-    {
-        "gnss_band",
-        T_UBYTE,
-        offsetof(RfBlock, gnss_band),
-        0,
-        "RF Band"
-    },
+    {NULL}
+};
+
+static EnumField RfBlock_jamming_state = {
+    offsetof(RfBlock, jamming_state), &JammingStateEnum
+};
+static EnumField RfBlock_antenna_status = {
+    offsetof(RfBlock, antenna_status), &AntennaStatusEnum
+};
+static EnumField RfBlock_antenna_power = {
+    offsetof(RfBlock, antenna_power), &AntennaPowerEnum
+};
+static EnumField RfBlock_gnss_band = {
+    offsetof(RfBlock, gnss_band), &RfBandEnum
+};
+
+static PyGetSetDef RfBlock_getset[] = {
+    {"jamming_state", EnumField_get, NULL, "Jamming state (JammingState)",
+        &RfBlock_jamming_state},
+    {"antenna_status", EnumField_get, NULL, "Antenna status (AntennaStatus)",
+        &RfBlock_antenna_status},
+    {"antenna_power", EnumField_get, NULL, "Antenna power (AntennaPower)",
+        &RfBlock_antenna_power},
+    {"gnss_band", EnumField_get, NULL, "Band this RF block receives (RfBand)",
+        &RfBlock_gnss_band},
     {NULL}
 };
 
@@ -677,7 +760,7 @@ static PyObject* RfBlock_str(RfBlock* self)
         "    cw_interference_suppression_level=%.2f\n"
         "    ofs_i=%d  mag_i=%u\n"
         "    ofs_q=%d  mag_q=%u\n"
-        "    gnss_band=%u\n"
+        "    gnss_band=%d\n"
         ")",
         self->id,
         self->jamming_state,
@@ -707,6 +790,7 @@ static PyTypeObject RfBlockType = {
     .tp_str = (reprfunc)RfBlock_str,
     .tp_repr = (reprfunc)RfBlock_str,
     .tp_members = RfBlock_members,
+    .tp_getset = RfBlock_getset,
 };
 
 /* ---- SystemHealth (UBX-MON-SYS) ---- */
@@ -740,8 +824,6 @@ static PyMemberDef SystemHealth_members[] = {
         "True if a MON-SYS frame has been received"},
     {"msg_version",    T_UBYTE,  offsetof(SystemHealth, msg_version),    0,
         "Message version"},
-    {"boot_type",      T_INT,    offsetof(SystemHealth, boot_type),      0,
-        "Boot type (BootType enum)"},
     {"cpu_load",       T_UBYTE,  offsetof(SystemHealth, cpu_load),       0,
         "Current CPU load [%]"},
     {"cpu_load_max",   T_UBYTE,  offsetof(SystemHealth, cpu_load_max),   0,
@@ -764,6 +846,16 @@ static PyMemberDef SystemHealth_members[] = {
         "Error count"},
     {"temperature_c",  T_SHORT,  offsetof(SystemHealth, temperature_c),  0,
         "Internal temperature [\xc2\xb0""C]"},
+    {NULL}
+};
+
+static EnumField SystemHealth_boot_type = {
+    offsetof(SystemHealth, boot_type), &BootTypeEnum
+};
+
+static PyGetSetDef SystemHealth_getset[] = {
+    {"boot_type", EnumField_get, NULL, "Cause of the last receiver start (BootType)",
+        &SystemHealth_boot_type},
     {NULL}
 };
 
@@ -797,6 +889,7 @@ static PyTypeObject SystemHealthType = {
     .tp_str = (reprfunc)SystemHealth_str,
     .tp_repr = (reprfunc)SystemHealth_str,
     .tp_members = SystemHealth_members,
+    .tp_getset = SystemHealth_getset,
 };
 
 /* ---- MonVer (UBX-MON-VER) ---- */
@@ -1021,13 +1114,6 @@ static PyObject* SatelliteInfo_str(SatelliteInfo* self)
 
 static PyMemberDef SatelliteInfo_members[] = {
     {
-        "gnss_id",
-        T_INT,
-        offsetof(SatelliteInfo, gnss_id),
-        0,
-        "GNSS constellation ID (use GnssId IntEnum to interpret)"
-    },
-    {
         "sv_id",
         T_UBYTE,
         offsetof(SatelliteInfo, sv_id),
@@ -1054,13 +1140,6 @@ static PyMemberDef SatelliteInfo_members[] = {
         offsetof(SatelliteInfo, azimuth),
         0,
         "Azimuth in degrees (0..360)"
-    },
-    {
-        "quality",
-        T_INT,
-        offsetof(SatelliteInfo, quality),
-        0,
-        "Signal quality indicator (use SvQuality IntEnum to interpret)"
     },
     {
         "used_in_fix",
@@ -1100,6 +1179,21 @@ static PyMemberDef SatelliteInfo_members[] = {
     {NULL}
 };
 
+static EnumField SatelliteInfo_gnss_id = {
+    offsetof(SatelliteInfo, gnss_id), &GnssIdEnum
+};
+static EnumField SatelliteInfo_quality = {
+    offsetof(SatelliteInfo, quality), &SvQualityEnum
+};
+
+static PyGetSetDef SatelliteInfo_getset[] = {
+    {"gnss_id", EnumField_get, NULL, "GNSS of the satellite (GnssId)",
+        &SatelliteInfo_gnss_id},
+    {"quality", EnumField_get, NULL, "Signal quality (SvQuality)",
+        &SatelliteInfo_quality},
+    {NULL}
+};
+
 static PyTypeObject SatelliteInfoType = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "jimmypaputto.gnsshat.SatelliteInfo",
@@ -1112,6 +1206,7 @@ static PyTypeObject SatelliteInfoType = {
     .tp_str = (reprfunc)SatelliteInfo_str,
     .tp_repr = (reprfunc)SatelliteInfo_str,
     .tp_members = SatelliteInfo_members,
+    .tp_getset = SatelliteInfo_getset,
 };
 
 /* ---- DilutionOverPrecision ---- */
@@ -1311,25 +1406,11 @@ static PyMemberDef GeofencingNav_members[] = {
         "Time of week"
     },
     {
-        "status",
-        T_INT,
-        offsetof(GeofencingNav, status),
-        0,
-        "Geofencing status"
-    },
-    {
         "number_of_geofences",
         T_UBYTE,
         offsetof(GeofencingNav, number_of_geofences),
         0,
         "Number of geofences"
-    },
-    {
-        "combined_state",
-        T_INT,
-        offsetof(GeofencingNav, combined_state),
-        0,
-        "Combined geofence state"
     },
     {
         "geofences",
@@ -1338,6 +1419,21 @@ static PyMemberDef GeofencingNav_members[] = {
         0,
         "Geofence statuses"
     },
+    {NULL}
+};
+
+static EnumField GeofencingNav_status = {
+    offsetof(GeofencingNav, status), &GeofencingStatusEnum
+};
+static EnumField GeofencingNav_combined_state = {
+    offsetof(GeofencingNav, combined_state), &GeofenceStatusEnum
+};
+
+static PyGetSetDef GeofencingNav_getset[] = {
+    {"status", EnumField_get, NULL, "Geofencing status (GeofencingStatus)",
+        &GeofencingNav_status},
+    {"combined_state", EnumField_get, NULL, "Combined geofence state (GeofenceStatus)",
+        &GeofencingNav_combined_state},
     {NULL}
 };
 
@@ -1351,6 +1447,7 @@ static PyTypeObject GeofencingNavType = {
     .tp_new = GeofencingNav_new,
     .tp_dealloc = (destructor)GeofencingNav_dealloc,
     .tp_members = GeofencingNav_members,
+    .tp_getset = GeofencingNav_getset,
 };
 
 static PyObject* Geofencing_new(PyTypeObject* type, PyObject* args,
@@ -1412,16 +1509,20 @@ static PyObject* PositionVelocityTime_new(PyTypeObject* type, PyObject* args,
         self->longitude = 0.0;
         self->altitude = 0.0;
         self->altitude_msl = 0.0;
+        self->velocity_north = 0.0;
+        self->velocity_east = 0.0;
+        self->velocity_down = 0.0;
         self->speed_over_ground = 0.0;
         self->speed_accuracy = 0.0;
         self->heading = 0.0;
         self->heading_accuracy = 0.0;
-        self->visible_satellites = 0;
+        self->satellites_used_in_fix = 0;
         self->horizontal_accuracy = 0.0;
         self->vertical_accuracy = 0.0;
         self->fix_quality = 0;
         self->fix_status = 0;
         self->fix_type = 0;
+        self->last_correction_age = 0;
         self->utc_time = UtcTimeType.tp_alloc(&UtcTimeType, 0);
         if (self->utc_time) {
             ((UtcTime*)self->utc_time)->valid = Py_False;
@@ -1477,13 +1578,17 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         "    altitude_msl=%.2fm\n"
         "    latitude=%.8f°\n"
         "    longitude=%.8f°\n"
+        "    velocity_north=%.3fm/s\n"
+        "    velocity_east=%.3fm/s\n"
+        "    velocity_down=%.3fm/s\n"
         "    speed_over_ground=%.2fm/s\n"
         "    speed_accuracy=%.2fm/s\n"
         "    heading=%.2f°\n"
         "    heading_accuracy=%.2f°\n"
-        "    visible_satellites=%d\n"
+        "    satellites_used_in_fix=%d\n"
         "    horizontal_accuracy=%.2fm\n"
         "    vertical_accuracy=%.2fm\n"
+        "    last_correction_age=%d\n"
         ")",
         self->iTOW,
         self->fix_quality,
@@ -1495,13 +1600,17 @@ static PyObject* PositionVelocityTime_str(PositionVelocityTime* self)
         self->altitude_msl,
         self->latitude,
         self->longitude,
+        self->velocity_north,
+        self->velocity_east,
+        self->velocity_down,
         self->speed_over_ground,
         self->speed_accuracy,
         self->heading,
         self->heading_accuracy,
-        self->visible_satellites,
+        self->satellites_used_in_fix,
         self->horizontal_accuracy,
-        self->vertical_accuracy
+        self->vertical_accuracy,
+        self->last_correction_age
     );
 
     Py_XDECREF(utc_repr);
@@ -1534,17 +1643,38 @@ static PyMemberDef PositionVelocityTime_members[] = {
     },
     {
         "altitude",
-        T_FLOAT,
+        T_DOUBLE,
         offsetof(PositionVelocityTime, altitude),
         0,
         "Altitude above ellipsoid in meters"
     },
     {
         "altitude_msl",
-        T_FLOAT,
+        T_DOUBLE,
         offsetof(PositionVelocityTime, altitude_msl),
         0,
         "Altitude above MSL in meters"
+    },
+    {
+        "velocity_north",
+        T_FLOAT,
+        offsetof(PositionVelocityTime, velocity_north),
+        0,
+        "North component of the velocity in m/s"
+    },
+    {
+        "velocity_east",
+        T_FLOAT,
+        offsetof(PositionVelocityTime, velocity_east),
+        0,
+        "East component of the velocity in m/s"
+    },
+    {
+        "velocity_down",
+        T_FLOAT,
+        offsetof(PositionVelocityTime, velocity_down),
+        0,
+        "Down component of the velocity in m/s"
     },
     {
         "speed_over_ground",
@@ -1575,11 +1705,11 @@ static PyMemberDef PositionVelocityTime_members[] = {
         "Heading accuracy in degrees"
     },
     {
-        "visible_satellites",
+        "satellites_used_in_fix",
         T_UBYTE,
-        offsetof(PositionVelocityTime, visible_satellites),
+        offsetof(PositionVelocityTime, satellites_used_in_fix),
         0,
-        "Number of visible satellites"
+        "Number of satellites used in the navigation solution"
     },
     {
         "horizontal_accuracy",
@@ -1594,27 +1724,6 @@ static PyMemberDef PositionVelocityTime_members[] = {
         offsetof(PositionVelocityTime, vertical_accuracy),
         0,
         "Vertical accuracy in meters"
-    },
-    {
-        "fix_quality",
-        T_INT,
-        offsetof(PositionVelocityTime, fix_quality),
-        0,
-        "Fix quality (use FixQuality IntEnum to interpret)"
-    },
-    {
-        "fix_status",
-        T_INT,
-        offsetof(PositionVelocityTime, fix_status),
-        0,
-        "Fix status (use FixStatus IntEnum to interpret)"
-    },
-    {
-        "fix_type",
-        T_INT,
-        offsetof(PositionVelocityTime, fix_type),
-        0,
-        "Fix type (use FixType IntEnum to interpret)"
     },
     {
         "utc_time",
@@ -1633,6 +1742,31 @@ static PyMemberDef PositionVelocityTime_members[] = {
     {NULL}
 };
 
+static EnumField PositionVelocityTime_fix_quality = {
+    offsetof(PositionVelocityTime, fix_quality), &FixQualityEnum
+};
+static EnumField PositionVelocityTime_fix_status = {
+    offsetof(PositionVelocityTime, fix_status), &FixStatusEnum
+};
+static EnumField PositionVelocityTime_fix_type = {
+    offsetof(PositionVelocityTime, fix_type), &FixTypeEnum
+};
+static EnumField PositionVelocityTime_last_correction_age = {
+    offsetof(PositionVelocityTime, last_correction_age), &CorrectionAgeEnum
+};
+
+static PyGetSetDef PositionVelocityTime_getset[] = {
+    {"fix_quality", EnumField_get, NULL, "Fix quality (FixQuality)",
+        &PositionVelocityTime_fix_quality},
+    {"fix_status", EnumField_get, NULL, "Fix status (FixStatus)",
+        &PositionVelocityTime_fix_status},
+    {"fix_type", EnumField_get, NULL, "Fix type (FixType)",
+        &PositionVelocityTime_fix_type},
+    {"last_correction_age", EnumField_get, NULL, "Age of the last RTK correction (CorrectionAge)",
+        &PositionVelocityTime_last_correction_age},
+    {NULL}
+};
+
 static PyTypeObject PositionVelocityTimeType = {
     PyVarObject_HEAD_INIT(NULL, 0)
     .tp_name = "jimmypaputto.gnsshat.PositionVelocityTime",
@@ -1645,6 +1779,7 @@ static PyTypeObject PositionVelocityTimeType = {
     .tp_str = (reprfunc)PositionVelocityTime_str,
     .tp_repr = (reprfunc)PositionVelocityTime_str,
     .tp_members = PositionVelocityTime_members,
+    .tp_getset = PositionVelocityTime_getset,
 };
 
 static PyObject* Pulse_new(PyTypeObject* type, PyObject* args, PyObject* kwds)
@@ -1986,6 +2121,89 @@ static bool validate_base_config_dict(PyObject* base_dict, const char* prefix)
     return true;
 }
 
+static bool validate_rtk_base_config_dict(PyObject* base_dict)
+{
+    if (!validate_base_config_dict(base_dict, "rtk.base"))
+        return false;
+
+    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
+    if (!corrections)
+        return true;
+
+    if (!PyLong_Check(corrections))
+    {
+        PyErr_SetString(PyExc_TypeError,
+            "rtk.base.corrections must be an integer (RtkCorrections)");
+        return false;
+    }
+
+    int corrections_val = (int)PyLong_AsLong(corrections);
+    if (corrections_val != JP_GNSS_RTK_CORRECTIONS_FULL &&
+        corrections_val != JP_GNSS_RTK_CORRECTIONS_TINY)
+    {
+        PyErr_SetString(PyExc_ValueError,
+            "rtk.base.corrections must be RtkCorrections.FULL or "
+            "RtkCorrections.TINY");
+        return false;
+    }
+
+    return true;
+}
+
+typedef struct
+{
+    const char* key;
+    size_t offset;
+} constellation_field_t;
+
+static const constellation_field_t constellation_fields[] = {
+    {"gps",     offsetof(jp_gnss_constellations_t, gps)},
+    {"galileo", offsetof(jp_gnss_constellations_t, galileo)},
+    {"beidou",  offsetof(jp_gnss_constellations_t, beidou)},
+    {"glonass", offsetof(jp_gnss_constellations_t, glonass)},
+    {"qzss",    offsetof(jp_gnss_constellations_t, qzss)},
+    {"sbas",    offsetof(jp_gnss_constellations_t, sbas)},
+};
+
+#define CONSTELLATION_FIELD_COUNT \
+    (sizeof(constellation_fields) / sizeof(constellation_fields[0]))
+
+static bool validate_constellations_dict(PyObject* dict)
+{
+    PyObject* key;
+    PyObject* value;
+    Py_ssize_t pos = 0;
+    while (PyDict_Next(dict, &pos, &key, &value))
+    {
+        const char* name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
+        if (!name)
+        {
+            PyErr_SetString(PyExc_TypeError,
+                "constellations keys must be strings");
+            return false;
+        }
+
+        bool known = false;
+        for (size_t i = 0; i < CONSTELLATION_FIELD_COUNT; ++i)
+            known = known || strcmp(name, constellation_fields[i].key) == 0;
+        if (!known)
+        {
+            PyErr_Format(PyExc_ValueError,
+                "constellations: unknown name '%s', use gps, galileo, beidou, "
+                "glonass, qzss or sbas", name);
+            return false;
+        }
+
+        if (!PyBool_Check(value))
+        {
+            PyErr_Format(PyExc_TypeError,
+                "constellations.%s must be a boolean", name);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool validate_config(PyObject* config_dict)
 {
     if (!config_dict)
@@ -2225,7 +2443,7 @@ static bool validate_config(PyObject* config_dict)
 
         if (base_dict && base_dict != Py_None)
         {
-            if (!validate_base_config_dict(base_dict, "rtk.base"))
+            if (!validate_rtk_base_config_dict(base_dict))
                 return false;
         }
     }
@@ -2265,6 +2483,21 @@ static bool validate_config(PyObject* config_dict)
             if (!validate_base_config_dict(tb_dict, "timing.time_base"))
                 return false;
         }
+    }
+
+    /* ── constellations validation ─────────────────────────────────── */
+    PyObject* constellations_dict =
+        PyDict_GetItemString(config_dict, "constellations");
+    if (constellations_dict && constellations_dict != Py_None)
+    {
+        if (!PyDict_Check(constellations_dict))
+        {
+            PyErr_SetString(PyExc_TypeError,
+                "constellations must be a dictionary or None");
+            return false;
+        }
+        if (!validate_constellations_dict(constellations_dict))
+            return false;
     }
 
     /* ── save_to_flash validation ───────────────────────────────────── */
@@ -2309,15 +2542,16 @@ static bool validate_config(PyObject* config_dict)
     return true;
 }
 
-static void populate_base_config_from_dict(PyObject* base_dict,
-                                           jp_gnss_base_config_t* base)
+static void populate_base_mode_from_dict(PyObject* base_dict,
+                                         jp_gnss_base_mode_t* base_mode,
+                                         jp_gnss_survey_in_t* survey_in,
+                                         jp_gnss_fixed_position_t* fixed_position)
 {
-    PyObject* base_mode = PyDict_GetItemString(base_dict, "base_mode");
-    if (base_mode)
-        base->base_mode =
-            (jp_gnss_base_mode_t)PyLong_AsLong(base_mode);
+    PyObject* base_mode_obj = PyDict_GetItemString(base_dict, "base_mode");
+    if (base_mode_obj)
+        *base_mode = (jp_gnss_base_mode_t)PyLong_AsLong(base_mode_obj);
 
-    if (base->base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
+    if (*base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
         PyObject* si_dict = PyDict_GetItemString(base_dict, "survey_in");
         if (si_dict)
@@ -2325,7 +2559,7 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             PyObject* obs_time = PyDict_GetItemString(si_dict,
                 "minimum_observation_time_s");
             if (obs_time)
-                base->survey_in.minimum_observation_time_s =
+                survey_in->minimum_observation_time_s =
                     (uint32_t)PyLong_AsLong(obs_time);
 
             PyObject* acc = PyDict_GetItemString(si_dict,
@@ -2333,10 +2567,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             if (acc)
             {
                 if (PyFloat_Check(acc))
-                    base->survey_in.required_position_accuracy_m =
+                    survey_in->required_position_accuracy_m =
                         PyFloat_AsDouble(acc);
                 else if (PyLong_Check(acc))
-                    base->survey_in.required_position_accuracy_m =
+                    survey_in->required_position_accuracy_m =
                         PyLong_AsDouble(acc);
             }
         }
@@ -2350,11 +2584,11 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             PyObject* pos_type = PyDict_GetItemString(fp_dict,
                 "position_type");
             if (pos_type)
-                base->fixed_position.position_type =
+                fixed_position->position_type =
                     (jp_gnss_fixed_position_type_t)
                         PyLong_AsLong(pos_type);
 
-            if (base->fixed_position.position_type ==
+            if (fixed_position->position_type ==
                 JP_GNSS_FIXED_POSITION_ECEF)
             {
                 PyObject* ecef_dict = PyDict_GetItemString(
@@ -2366,10 +2600,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (x)
                     {
                         if (PyFloat_Check(x))
-                            base->fixed_position.ecef.x_m =
+                            fixed_position->ecef.x_m =
                                 PyFloat_AsDouble(x);
                         else if (PyLong_Check(x))
-                            base->fixed_position.ecef.x_m =
+                            fixed_position->ecef.x_m =
                                 PyLong_AsDouble(x);
                     }
 
@@ -2378,10 +2612,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (y)
                     {
                         if (PyFloat_Check(y))
-                            base->fixed_position.ecef.y_m =
+                            fixed_position->ecef.y_m =
                                 PyFloat_AsDouble(y);
                         else if (PyLong_Check(y))
-                            base->fixed_position.ecef.y_m =
+                            fixed_position->ecef.y_m =
                                 PyLong_AsDouble(y);
                     }
 
@@ -2390,10 +2624,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (z)
                     {
                         if (PyFloat_Check(z))
-                            base->fixed_position.ecef.z_m =
+                            fixed_position->ecef.z_m =
                                 PyFloat_AsDouble(z);
                         else if (PyLong_Check(z))
-                            base->fixed_position.ecef.z_m =
+                            fixed_position->ecef.z_m =
                                 PyLong_AsDouble(z);
                     }
                 }
@@ -2409,10 +2643,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (lat)
                     {
                         if (PyFloat_Check(lat))
-                            base->fixed_position.lla.latitude_deg =
+                            fixed_position->lla.latitude_deg =
                                 PyFloat_AsDouble(lat);
                         else if (PyLong_Check(lat))
-                            base->fixed_position.lla.latitude_deg =
+                            fixed_position->lla.latitude_deg =
                                 PyLong_AsDouble(lat);
                     }
 
@@ -2421,10 +2655,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (lon)
                     {
                         if (PyFloat_Check(lon))
-                            base->fixed_position.lla.longitude_deg =
+                            fixed_position->lla.longitude_deg =
                                 PyFloat_AsDouble(lon);
                         else if (PyLong_Check(lon))
-                            base->fixed_position.lla.longitude_deg =
+                            fixed_position->lla.longitude_deg =
                                 PyLong_AsDouble(lon);
                     }
 
@@ -2433,10 +2667,10 @@ static void populate_base_config_from_dict(PyObject* base_dict,
                     if (h)
                     {
                         if (PyFloat_Check(h))
-                            base->fixed_position.lla.height_m =
+                            fixed_position->lla.height_m =
                                 PyFloat_AsDouble(h);
                         else if (PyLong_Check(h))
-                            base->fixed_position.lla.height_m =
+                            fixed_position->lla.height_m =
                                 PyLong_AsDouble(h);
                     }
                 }
@@ -2447,14 +2681,27 @@ static void populate_base_config_from_dict(PyObject* base_dict,
             if (pos_acc)
             {
                 if (PyFloat_Check(pos_acc))
-                    base->fixed_position.position_accuracy_m =
+                    fixed_position->position_accuracy_m =
                         PyFloat_AsDouble(pos_acc);
                 else if (PyLong_Check(pos_acc))
-                    base->fixed_position.position_accuracy_m =
+                    fixed_position->position_accuracy_m =
                         PyLong_AsDouble(pos_acc);
             }
         }
     }
+}
+
+static void populate_rtk_base_config_from_dict(PyObject* base_dict,
+                                               jp_gnss_rtk_base_config_t* base)
+{
+    populate_base_mode_from_dict(base_dict, &base->base_mode,
+        &base->survey_in, &base->fixed_position);
+
+    base->corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
+    PyObject* corrections = PyDict_GetItemString(base_dict, "corrections");
+    if (corrections)
+        base->corrections =
+            (jp_gnss_rtk_corrections_set_t)PyLong_AsLong(corrections);
 }
 
 static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config_t* config)
@@ -2589,7 +2836,10 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         if (time_base_dict && time_base_dict != Py_None)
         {
             config->timing.has_time_base = true;
-            populate_base_config_from_dict(time_base_dict, &config->timing.time_base);
+            populate_base_mode_from_dict(time_base_dict,
+                &config->timing.time_base.base_mode,
+                &config->timing.time_base.survey_in,
+                &config->timing.time_base.fixed_position);
         }
     }
 
@@ -2611,7 +2861,7 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         if (base_dict && base_dict != Py_None)
         {
             config->rtk.has_base_config = true;
-            populate_base_config_from_dict(base_dict, &config->rtk.base);
+            populate_rtk_base_config_from_dict(base_dict, &config->rtk.base);
         }
     }
  
@@ -2679,6 +2929,24 @@ static void populate_config_from_dict(PyObject* config_dict, jp_gnss_gnss_config
         {
             nf->has_t_acc_mask_m = true;
             nf->t_acc_mask_m = (uint16_t)PyLong_AsLong(v);
+        }
+    }
+
+    /* ── Constellations ────────────────────────────────────────────── */
+    config->has_constellations = false;
+    PyObject* constellations_dict =
+        PyDict_GetItemString(config_dict, "constellations");
+    if (constellations_dict && constellations_dict != Py_None)
+    {
+        config->has_constellations = true;
+        char* fields = (char*)&config->constellations;
+        for (size_t i = 0; i < CONSTELLATION_FIELD_COUNT; ++i)
+        {
+            PyObject* v = PyDict_GetItemString(constellations_dict,
+                constellation_fields[i].key);
+            if (v)
+                *(bool*)(fields + constellation_fields[i].offset) =
+                    PyObject_IsTrue(v);
         }
     }
 
@@ -2804,7 +3072,11 @@ static inline PositionVelocityTime* PVT_alloc(void)
     PositionVelocityTime* self =
         (PositionVelocityTime*)PositionVelocityTimeType.tp_alloc(
             &PositionVelocityTimeType, 0);
-    if (self) { self->utc_time = NULL; self->date = NULL; }
+    if (self)
+    {
+        self->utc_time = NULL;
+        self->date = NULL;
+    }
     return self;
 }
 
@@ -2964,16 +3236,20 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
     pvt->longitude = nav->pvt.longitude;
     pvt->altitude = nav->pvt.altitude;
     pvt->altitude_msl = nav->pvt.altitude_msl;
+    pvt->velocity_north = nav->pvt.velocity_north;
+    pvt->velocity_east = nav->pvt.velocity_east;
+    pvt->velocity_down = nav->pvt.velocity_down;
     pvt->speed_over_ground = nav->pvt.speed_over_ground;
     pvt->speed_accuracy = nav->pvt.speed_accuracy;
     pvt->heading = nav->pvt.heading;
     pvt->heading_accuracy = nav->pvt.heading_accuracy;
-    pvt->visible_satellites = nav->pvt.visible_satellites;
+    pvt->satellites_used_in_fix = nav->pvt.satellites_used_in_fix;
     pvt->horizontal_accuracy = nav->pvt.horizontal_accuracy;
     pvt->vertical_accuracy = nav->pvt.vertical_accuracy;
     pvt->fix_quality = (int)nav->pvt.fix_quality;
     pvt->fix_status = (int)nav->pvt.fix_status;
     pvt->fix_type = (int)nav->pvt.fix_type;
+    pvt->last_correction_age = (int)nav->pvt.last_correction_age;
 
     /* Populate UtcTime object */
     UtcTime* utc = UtcTime_alloc();
@@ -2986,6 +3262,8 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         Py_DECREF(utc->valid);
         utc->valid = nav->pvt.utc.valid ? Py_True : Py_False;
         Py_INCREF(utc->valid);
+        utc->fully_resolved = nav->pvt.utc.fully_resolved;
+        utc->confirmed = nav->pvt.utc.confirmed;
         utc->accuracy = nav->pvt.utc.accuracy;
     }
     pvt->utc_time = (PyObject*)utc;
@@ -3000,6 +3278,7 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
         Py_DECREF(dt->valid);
         dt->valid = nav->pvt.date.valid ? Py_True : Py_False;
         Py_INCREF(dt->valid);
+        dt->confirmed = nav->pvt.date.confirmed;
     }
     pvt->date = (PyObject*)dt;
 
@@ -3100,7 +3379,8 @@ static PyObject* convert_navigation_to_python(const jp_gnss_navigation_t* nav)
 
     for (int i = 0; i < nav->geofencing.nav.number_of_geofences; i++)
     {
-        PyObject* status = PyLong_FromLong(nav->geofencing.nav.geofences_status[i]);
+        PyObject* status = enum_member(GeofenceStatusEnum,
+            nav->geofencing.nav.geofences_status[i]);
         PyList_SetItem(geofence_statuses, i, status);
     }
 
@@ -3384,11 +3664,25 @@ static PyObject* GnssHat_disable_timepulse(GnssHat* self, PyObject* args)
     Py_RETURN_NONE;
 }
 
-static PyObject* GnssHat_start_forward_for_gpsd(GnssHat* self, PyObject* args)
+static PyObject* GnssHat_start_forward_for_gpsd(GnssHat* self, PyObject* args,
+    PyObject* kwargs)
 {
     CHECK_HAT(self);
+    int protocol = JP_GNSS_GPSD_PROTOCOL_UBX;
+    static char* kwlist[] = {"protocol", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|i", kwlist, &protocol))
+        return NULL;
+    if (protocol != JP_GNSS_GPSD_PROTOCOL_UBX &&
+        protocol != JP_GNSS_GPSD_PROTOCOL_NMEA)
+    {
+        PyErr_Format(PyExc_ValueError,
+            "protocol must be a GpsdProtocol, got %d", protocol);
+        return NULL;
+    }
+
     bool result;
-    HAT_CALL_NOGIL(self, result = jp_gnss_hat_start_forward_for_gpsd(self->hat));
+    HAT_CALL_NOGIL(self, result = jp_gnss_hat_start_forward_for_gpsd(
+        self->hat, (jp_gnss_gpsd_protocol_t)protocol));
     if (!result)
     {
         PyErr_SetString(PyExc_RuntimeError, "Failed to start GPSD forwarding");
@@ -3482,7 +3776,7 @@ static PyObject* corrections_to_list(jp_gnss_rtk_corrections_t* corrections)
     if (!corrections)
     {
         PyErr_SetString(PyExc_RuntimeError,
-            "RTK corrections not available (HAT is not an RTK base)");
+            "Failed to get RTK corrections");
         return NULL;
     }
 
@@ -3512,35 +3806,65 @@ static PyObject* corrections_to_list(jp_gnss_rtk_corrections_t* corrections)
     return list;
 }
 
-static PyObject* GnssHat_rtk_get_full_corrections(GnssHat* self,
-    PyObject* args)
+typedef struct
 {
-    CHECK_HAT(self);
+    PyObject_HEAD
+    GnssHat* gnss_hat;
+} RtkObject;
+
+static PyObject* RtkObject_create(PyTypeObject* type, GnssHat* gnss_hat)
+{
+    RtkObject* self = PyObject_New(RtkObject, type);
+    if (!self)
+        return NULL;
+
+    Py_INCREF(gnss_hat);
+    self->gnss_hat = gnss_hat;
+    return (PyObject*)self;
+}
+
+static void RtkObject_dealloc(RtkObject* self)
+{
+    Py_XDECREF(self->gnss_hat);
+    Py_TYPE(self)->tp_free((PyObject*)self);
+}
+
+static PyObject* RtkBase_get_corrections(RtkObject* self, PyObject* args)
+{
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
 
     jp_gnss_rtk_corrections_t* corrections;
 
-    HAT_CALL_EXCLUSIVE(self,
-        corrections = jp_gnss_rtk_get_full_corrections(self->hat));
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        corrections = jp_gnss_rtk_base_get_corrections(gnss_hat->hat));
 
     return corrections_to_list(corrections);
 }
 
-static PyObject* GnssHat_rtk_get_tiny_corrections(GnssHat* self,
+static PyObject* RtkBase_wait_and_get_fresh_corrections(RtkObject* self,
     PyObject* args)
 {
-    CHECK_HAT(self);
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
+    const int event =
+        GnssHat_wait_for_event(gnss_hat, JP_GNSS_HAT_EVENT_RTK_CORRECTIONS);
+    if (event < 0)
+        return NULL;
+    if (event == 0)
+        Py_RETURN_NONE;
 
     jp_gnss_rtk_corrections_t* corrections;
-
-    HAT_CALL_EXCLUSIVE(self,
-        corrections = jp_gnss_rtk_get_tiny_corrections(self->hat));
+    HAT_CALL_NOGIL(gnss_hat,
+        corrections = jp_gnss_rtk_base_get_corrections(gnss_hat->hat));
 
     return corrections_to_list(corrections);
 }
 
-static PyObject* GnssHat_rtk_get_rtcm3_frame(GnssHat* self, PyObject* args)
+static PyObject* RtkBase_get_rtcm3_frame(RtkObject* self, PyObject* args)
 {
-    CHECK_HAT(self);
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
 
     int frame_id;
     if (!PyArg_ParseTuple(args, "i", &frame_id))
@@ -3548,14 +3872,15 @@ static PyObject* GnssHat_rtk_get_rtcm3_frame(GnssHat* self, PyObject* args)
 
     jp_gnss_rtcm3_frame_t* frame;
 
-    CHECK_HAT(self);
-    HAT_CALL_EXCLUSIVE(self,
-        frame = jp_gnss_rtk_get_rtcm3_frame(self->hat, (uint16_t)frame_id));
+    CHECK_HAT(gnss_hat);
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        frame = jp_gnss_rtk_base_get_rtcm3_frame(gnss_hat->hat,
+            (uint16_t)frame_id));
 
     if (!frame)
     {
         PyErr_SetString(PyExc_RuntimeError,
-            "Failed to get RTCM3 frame (RTK not available or no data)");
+            "No RTCM3 frame with this message ID yet");
         return NULL;
     }
 
@@ -3567,9 +3892,10 @@ static PyObject* GnssHat_rtk_get_rtcm3_frame(GnssHat* self, PyObject* args)
     return result;
 }
 
-static PyObject* GnssHat_rtk_apply_corrections(GnssHat* self, PyObject* args)
+static PyObject* RtkRover_apply_corrections(RtkObject* self, PyObject* args)
 {
-    CHECK_HAT(self);
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
 
     PyObject* corrections_list;
     if (!PyArg_ParseTuple(args, "O", &corrections_list))
@@ -3613,27 +3939,149 @@ static PyObject* GnssHat_rtk_apply_corrections(GnssHat* self, PyObject* args)
         frames[i].size = (uint32_t)PyBytes_Size(item);
     }
 
-    if (!hat_is_open(self))
+    if (!hat_is_open(gnss_hat))
     {
         free(frames);
         return NULL;
     }
 
     bool result;
-    HAT_CALL_EXCLUSIVE(self,
-        result = jp_gnss_rtk_apply_corrections(
-            self->hat, frames, (uint32_t)count));
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        result = jp_gnss_rtk_rover_apply_corrections(
+            gnss_hat->hat, frames, (uint32_t)count));
 
     free(frames);
 
     if (!result)
     {
         PyErr_SetString(PyExc_RuntimeError,
-            "Failed to apply RTK corrections (RTK rover not available)");
+            "Failed to apply RTK corrections");
         return NULL;
     }
 
     Py_RETURN_NONE;
+}
+
+static PyMethodDef RtkBase_methods[] = {
+    {
+        "get_corrections",
+        (PyCFunction)RtkBase_get_corrections,
+        METH_NOARGS,
+        "Get the newest complete epoch of corrections: the MSM frames of the "
+        "set chosen by rtk.base.corrections plus 1005 and 1230. Returns a "
+        "list of bytes objects (RTCM3 frames), empty until the base has data."
+    },
+    {
+        "wait_and_get_fresh_corrections",
+        (PyCFunction)RtkBase_wait_and_get_fresh_corrections,
+        METH_NOARGS,
+        "Block until the base completes the next epoch of corrections. "
+        "Releases the GIL; signal handlers run meanwhile, so Ctrl+C raises "
+        "KeyboardInterrupt. Returns a list of bytes objects (RTCM3 frames), "
+        "or None when the waits are stopped."
+    },
+    {
+        "get_rtcm3_frame",
+        (PyCFunction)RtkBase_get_rtcm3_frame,
+        METH_VARARGS,
+        "Get the newest RTCM3 frame with the given message ID. "
+        "Returns a bytes object."
+    },
+    {NULL}
+};
+
+static PyMethodDef RtkRover_methods[] = {
+    {
+        "apply_corrections",
+        (PyCFunction)RtkRover_apply_corrections,
+        METH_VARARGS,
+        "Send RTK corrections to the receiver. "
+        "Takes a list of bytes objects (RTCM3 frames)."
+    },
+    {NULL}
+};
+
+static PyTypeObject RtkBaseType = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    .tp_name = "jimmypaputto.gnsshat.RtkBase",
+    .tp_doc = "RTK base of a GnssHat started with rtk.mode BASE",
+    .tp_basicsize = sizeof(RtkObject),
+    .tp_itemsize = 0,
+    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_dealloc = (destructor)RtkObject_dealloc,
+    .tp_methods = RtkBase_methods,
+};
+
+static PyTypeObject RtkRoverType = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    .tp_name = "jimmypaputto.gnsshat.RtkRover",
+    .tp_doc = "RTK rover of a GnssHat started with rtk.mode ROVER",
+    .tp_basicsize = sizeof(RtkObject),
+    .tp_itemsize = 0,
+    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_dealloc = (destructor)RtkObject_dealloc,
+    .tp_methods = RtkRover_methods,
+};
+
+static PyObject* Rtk_get_base(RtkObject* self, void* closure)
+{
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
+
+    bool has_base;
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        has_base = jp_gnss_rtk_has_base(gnss_hat->hat));
+    if (!has_base)
+        Py_RETURN_NONE;
+
+    return RtkObject_create(&RtkBaseType, gnss_hat);
+}
+
+static PyObject* Rtk_get_rover(RtkObject* self, void* closure)
+{
+    GnssHat* gnss_hat = self->gnss_hat;
+    CHECK_HAT(gnss_hat);
+
+    bool has_rover;
+    HAT_CALL_EXCLUSIVE(gnss_hat,
+        has_rover = jp_gnss_rtk_has_rover(gnss_hat->hat));
+    if (!has_rover)
+        Py_RETURN_NONE;
+
+    return RtkObject_create(&RtkRoverType, gnss_hat);
+}
+
+static PyGetSetDef Rtk_getset[] = {
+    {"base", (getter)Rtk_get_base, NULL,
+        "RtkBase when the HAT was started with rtk.mode BASE, else None",
+        NULL},
+    {"rover", (getter)Rtk_get_rover, NULL,
+        "RtkRover when the HAT was started with rtk.mode ROVER, else None",
+        NULL},
+    {NULL}
+};
+
+static PyTypeObject RtkType = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    .tp_name = "jimmypaputto.gnsshat.Rtk",
+    .tp_doc = "RTK of a started L1/L5 GNSS RTK HAT",
+    .tp_basicsize = sizeof(RtkObject),
+    .tp_itemsize = 0,
+    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_dealloc = (destructor)RtkObject_dealloc,
+    .tp_getset = Rtk_getset,
+};
+
+static PyObject* GnssHat_get_rtk(GnssHat* self, void* closure)
+{
+    CHECK_HAT(self);
+
+    bool has_rtk;
+    HAT_CALL_EXCLUSIVE(self, has_rtk = jp_gnss_hat_has_rtk(self->hat));
+    if (!has_rtk)
+        Py_RETURN_NONE;
+
+    return RtkObject_create(&RtkType, self);
 }
 
 static PyObject* GnssHat_get_time_mark(GnssHat* self, PyObject* args)
@@ -3688,6 +4136,8 @@ static PyObject* GnssHat_get_closed(GnssHat* self, void* closure)
 static PyGetSetDef GnssHat_getset[] = {
     {"closed", (getter)GnssHat_get_closed, NULL,
         "True once close() has been called", NULL},
+    {"rtk", (getter)GnssHat_get_rtk, NULL,
+        "Rtk of the L1/L5 GNSS RTK HAT once started, else None", NULL},
     {NULL}
 };
 
@@ -3757,14 +4207,17 @@ static PyMethodDef GnssHat_methods[] = {
     {
         "start_forward_for_gpsd",
         (PyCFunction)GnssHat_start_forward_for_gpsd,
-        METH_NOARGS,
-        "Start forwarding NMEA data to GPSD"
+        METH_VARARGS | METH_KEYWORDS,
+        "start_forward_for_gpsd(protocol=GpsdProtocol.UBX): create the "
+        "virtual serial port for gpsd and start writing to it - the "
+        "receiver's UBX frames on /dev/jimmypaputto/gnss, or NMEA sentences "
+        "on /dev/jimmypaputto/gnss-nmea. Raises RuntimeError on failure"
     },
     {
         "stop_forward_for_gpsd",
         (PyCFunction)GnssHat_stop_forward_for_gpsd,
         METH_NOARGS,
-        "Stop GPSD forwarding"
+        "Stop GPSD forwarding and remove the virtual serial port"
     },
     {
         "join_forward_for_gpsd",
@@ -3809,36 +4262,6 @@ static PyMethodDef GnssHat_methods[] = {
         METH_NOARGS,
         "Get the name of the detected HAT "
         "(e.g. 'L1 GNSS HAT', 'L1/L5 GNSS RTK HAT')."
-    },
-    {
-        "rtk_get_full_corrections",
-        (PyCFunction)GnssHat_rtk_get_full_corrections,
-        METH_NOARGS,
-        "Get full RTK base corrections (M7M). "
-        "Returns a list of bytes objects (RTCM3 frames), empty until the "
-        "base has data. Raises RuntimeError if the HAT is not an RTK base."
-    },
-    {
-        "rtk_get_tiny_corrections",
-        (PyCFunction)GnssHat_rtk_get_tiny_corrections,
-        METH_NOARGS,
-        "Get tiny RTK base corrections (M4M). "
-        "Returns a list of bytes objects (RTCM3 frames), empty until the "
-        "base has data. Raises RuntimeError if the HAT is not an RTK base."
-    },
-    {
-        "rtk_get_rtcm3_frame",
-        (PyCFunction)GnssHat_rtk_get_rtcm3_frame,
-        METH_VARARGS,
-        "Get a specific RTCM3 frame by message ID. "
-        "Returns a bytes object."
-    },
-    {
-        "rtk_apply_corrections",
-        (PyCFunction)GnssHat_rtk_apply_corrections,
-        METH_VARARGS,
-        "Apply RTK corrections to a rover. "
-        "Takes a list of bytes objects (RTCM3 frames)."
     },
     {
         "get_time_mark",
@@ -5618,6 +6041,12 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         return NULL;
     if (PyType_Ready(&MonVerType) < 0)
         return NULL;
+    if (PyType_Ready(&RtkType) < 0)
+        return NULL;
+    if (PyType_Ready(&RtkBaseType) < 0)
+        return NULL;
+    if (PyType_Ready(&RtkRoverType) < 0)
+        return NULL;
     if (PyType_Ready(&NtripCasterType) < 0)
         return NULL;
     if (PyType_Ready(&NtripClientType) < 0)
@@ -5687,6 +6116,15 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
 
     Py_INCREF(&TimeMarkType);
     PyModule_AddObject(m, "TimeMark", (PyObject*)&TimeMarkType);
+
+    Py_INCREF(&RtkType);
+    PyModule_AddObject(m, "Rtk", (PyObject*)&RtkType);
+
+    Py_INCREF(&RtkBaseType);
+    PyModule_AddObject(m, "RtkBase", (PyObject*)&RtkBaseType);
+
+    Py_INCREF(&RtkRoverType);
+    PyModule_AddObject(m, "RtkRover", (PyObject*)&RtkRoverType);
 
     Py_INCREF(&NtripCasterType);
     PyModule_AddObject(m, "NtripCaster", (PyObject*)&NtripCasterType);
@@ -5765,6 +6203,23 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         {"TIME_ONLY_FIX",            JP_GNSS_FIX_TYPE_TIME_ONLY_FIX}
     );
 
+    /* ── CorrectionAge ──────────────────────────────────────────────── */
+    MAKE_ENUM("CorrectionAge",
+        {"NOT_AVAILABLE",     JP_GNSS_CORRECTION_AGE_NOT_AVAILABLE},
+        {"UNDER_1_S",         JP_GNSS_CORRECTION_AGE_UNDER_1_S},
+        {"FROM_1_TO_2_S",     JP_GNSS_CORRECTION_AGE_FROM_1_TO_2_S},
+        {"FROM_2_TO_5_S",     JP_GNSS_CORRECTION_AGE_FROM_2_TO_5_S},
+        {"FROM_5_TO_10_S",    JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S},
+        {"FROM_10_TO_15_S",   JP_GNSS_CORRECTION_AGE_FROM_10_TO_15_S},
+        {"FROM_15_TO_20_S",   JP_GNSS_CORRECTION_AGE_FROM_15_TO_20_S},
+        {"FROM_20_TO_30_S",   JP_GNSS_CORRECTION_AGE_FROM_20_TO_30_S},
+        {"FROM_30_TO_45_S",   JP_GNSS_CORRECTION_AGE_FROM_30_TO_45_S},
+        {"FROM_45_TO_60_S",   JP_GNSS_CORRECTION_AGE_FROM_45_TO_60_S},
+        {"FROM_60_TO_90_S",   JP_GNSS_CORRECTION_AGE_FROM_60_TO_90_S},
+        {"FROM_90_TO_120_S",  JP_GNSS_CORRECTION_AGE_FROM_90_TO_120_S},
+        {"AT_LEAST_120_S",    JP_GNSS_CORRECTION_AGE_AT_LEAST_120_S}
+    );
+
     /* ── TimepulsePolarity ──────────────────────────────────────────── */
     MAKE_ENUM("TimepulsePolarity",
         {"FALLING_EDGE", JP_GNSS_TIMEPULSE_POLARITY_FALLING_EDGE},
@@ -5830,6 +6285,12 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         {"ROVER", JP_GNSS_RTK_MODE_ROVER}
     );
 
+    /* ── RtkCorrections ─────────────────────────────────────────────── */
+    MAKE_ENUM("RtkCorrections",
+        {"FULL", JP_GNSS_RTK_CORRECTIONS_FULL},
+        {"TINY", JP_GNSS_RTK_CORRECTIONS_TINY}
+    );
+
     /* ── BaseMode ───────────────────────────────────────────────────── */
     MAKE_ENUM("BaseMode",
         {"SURVEY_IN",      JP_GNSS_BASE_MODE_SURVEY_IN},
@@ -5892,6 +6353,12 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         {"DEBUG",   JP_NTRIP_LOG_DEBUG}
     );
 
+    /* ── GpsdProtocol ───────────────────────────────────────────────── */
+    MAKE_ENUM("GpsdProtocol",
+        {"UBX",  JP_GNSS_GPSD_PROTOCOL_UBX},
+        {"NMEA", JP_GNSS_GPSD_PROTOCOL_NMEA}
+    );
+
     /* ── BootType (UBX-MON-SYS) ─────────────────────────────────────── */
     MAKE_ENUM("BootType",
         {"UNKNOWN",          JP_GNSS_BOOT_TYPE_UNKNOWN},
@@ -5910,6 +6377,39 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
 
     #undef MAKE_ENUM
     Py_DECREF(IntEnum);
+
+    FixQualityEnum = PyObject_GetAttrString(m, "FixQuality");
+    if (!FixQualityEnum) { Py_DECREF(m); return NULL; }
+    FixStatusEnum = PyObject_GetAttrString(m, "FixStatus");
+    if (!FixStatusEnum) { Py_DECREF(m); return NULL; }
+    FixTypeEnum = PyObject_GetAttrString(m, "FixType");
+    if (!FixTypeEnum) { Py_DECREF(m); return NULL; }
+    CorrectionAgeEnum = PyObject_GetAttrString(m, "CorrectionAge");
+    if (!CorrectionAgeEnum) { Py_DECREF(m); return NULL; }
+    RfBandEnum = PyObject_GetAttrString(m, "RfBand");
+    if (!RfBandEnum) { Py_DECREF(m); return NULL; }
+    JammingStateEnum = PyObject_GetAttrString(m, "JammingState");
+    if (!JammingStateEnum) { Py_DECREF(m); return NULL; }
+    AntennaStatusEnum = PyObject_GetAttrString(m, "AntennaStatus");
+    if (!AntennaStatusEnum) { Py_DECREF(m); return NULL; }
+    AntennaPowerEnum = PyObject_GetAttrString(m, "AntennaPower");
+    if (!AntennaPowerEnum) { Py_DECREF(m); return NULL; }
+    GeofenceStatusEnum = PyObject_GetAttrString(m, "GeofenceStatus");
+    if (!GeofenceStatusEnum) { Py_DECREF(m); return NULL; }
+    GeofencingStatusEnum = PyObject_GetAttrString(m, "GeofencingStatus");
+    if (!GeofencingStatusEnum) { Py_DECREF(m); return NULL; }
+    GnssIdEnum = PyObject_GetAttrString(m, "GnssId");
+    if (!GnssIdEnum) { Py_DECREF(m); return NULL; }
+    SvQualityEnum = PyObject_GetAttrString(m, "SvQuality");
+    if (!SvQualityEnum) { Py_DECREF(m); return NULL; }
+    TimeMarkModeEnum = PyObject_GetAttrString(m, "TimeMarkMode");
+    if (!TimeMarkModeEnum) { Py_DECREF(m); return NULL; }
+    TimeMarkRunEnum = PyObject_GetAttrString(m, "TimeMarkRun");
+    if (!TimeMarkRunEnum) { Py_DECREF(m); return NULL; }
+    TimeMarkTimeBaseEnum = PyObject_GetAttrString(m, "TimeMarkTimeBase");
+    if (!TimeMarkTimeBaseEnum) { Py_DECREF(m); return NULL; }
+    BootTypeEnum = PyObject_GetAttrString(m, "BootType");
+    if (!BootTypeEnum) { Py_DECREF(m); return NULL; }
 
     /* ── Hardware limits ────────────────────────────────────────────── */
     PyModule_AddIntConstant(m, "MAX_GEOFENCES", UBLOX_MAX_GEOFENCES);

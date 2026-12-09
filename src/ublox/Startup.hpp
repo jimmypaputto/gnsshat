@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+#include "ublox/GnssConfig.hpp"
 #include "ublox/ICommDriver.hpp"
 #include "ublox/IUbloxConfigRegistry.hpp"
 #include "ublox/UbxParser.hpp"
@@ -37,12 +38,17 @@ protected:
 
     void rate2Registers(const uint16_t measurementRate_Hz);
     void timepulsePinConfig2Registers(const TimepulsePinConfig& tpc);
-    void baseConfig2Registers(const BaseConfig& baseConfig);
+    void baseConfig2Registers(const BaseConfig::Mode& baseMode);
+    void constellationRtkCorrections2Registers(
+        std::optional<GnssConfig::Constellations> constellations,
+        ERtkCorrections eRtkCorrections);
     // Populates expectedConfigValues_ for every CFG-NAVSPG-INFIL_* key
     // present in the filters struct. Returns the list of keys that were
     // populated so the caller can hand them to configure().
     std::vector<uint32_t> navigationFilters2Registers(
         const std::optional<GnssConfig::NavigationFilters>& filters);
+    std::vector<uint32_t> constellations2Registers(EUbloxModule ubloxSom,
+        std::optional<GnssConfig::Constellations> constellations);
     bool saveCurrentConfigToFlash();
 
     bool configure(std::span<const uint32_t> keys);
@@ -67,6 +73,7 @@ protected:
     UbxParser& ubxParser_;
     std::vector<uint32_t> timepulsePinConfigKeys_;
     std::vector<uint32_t> navigationFilterKeys_;
+    std::vector<uint32_t> constellationKeys_;
     static constexpr uint32_t rxBuffSize = 1024;
     std::vector<uint8_t> rxBuff_;
     std::unordered_map<uint32_t, std::vector<uint8_t>> expectedConfigValues_;

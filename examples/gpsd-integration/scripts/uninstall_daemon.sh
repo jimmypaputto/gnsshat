@@ -45,12 +45,14 @@ fi
 echo "🔄 Reloading systemd daemon..."
 systemctl daemon-reload
 
-# Clean up virtual device (if exists)
-if [ -L "/dev/jimmypaputto/gnss" ]; then
-    echo "🧹 Cleaning up virtual device..."
-    rm -f "/dev/jimmypaputto/gnss"
-    rmdir "/dev/jimmypaputto" 2>/dev/null || true
-fi
+# Clean up virtual devices (if they exist)
+for device in /dev/jimmypaputto/gnss /dev/jimmypaputto/gnss-nmea; do
+    if [ -L "${device}" ]; then
+        echo "🧹 Cleaning up virtual device ${device}..."
+        rm -f "${device}"
+    fi
+done
+rmdir "/dev/jimmypaputto" 2>/dev/null || true
 
 echo ""
 echo "🎉 Uninstallation completed successfully!"

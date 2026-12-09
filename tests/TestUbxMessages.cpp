@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include "ublox/ubxmsg/UBX_MON_RF.hpp"
 #include "ublox/ubxmsg/UBX_MON_SYS.hpp"
 #include "ublox/ubxmsg/UBX_NAV_GEOFENCE.hpp"
+#include "ublox/ubxmsg/UBX_NAV_HPPOSLLH.hpp"
 #include "ublox/ubxmsg/UBX_CFG_CFG.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 #include "ublox/ubxmsg/UBX_CFG_VALSET.hpp"
@@ -63,7 +65,7 @@ protected:
         frame[14] = 12;  // hh
         frame[15] = 30;  // mm
         frame[16] = 45;  // ss
-        frame[17] = 0x03; // validDate (bit 0), validTime (bit 1)
+        frame[17] = 0x07; // validDate, validTime, fullyResolved
 
         // tAcc at offset 18
         int32_t tAcc = 50;
@@ -75,6 +77,7 @@ protected:
 
         frame[26] = 0x03; // fixType = Fix3D
         frame[27] = 0x01; // gnssFixOK (bit 0)
+        frame[28] = 0xE0; // confirmedAvai, confirmedDate, confirmedTime
         frame[29] = 12;   // numSV
 
         // lon at offset 30: 12.4567890° → 124567890
@@ -100,6 +103,14 @@ protected:
         // vAcc at offset 50: 3200 mm → 3.2 m
         uint32_t vAcc = 3200;
         std::memcpy(&frame[50], &vAcc, 4);
+
+        // velN, velE, velD at offsets 54, 58, 62 in mm/s
+        int32_t velN = 1200;
+        std::memcpy(&frame[54], &velN, 4);
+        int32_t velE = -900;
+        std::memcpy(&frame[58], &velE, 4);
+        int32_t velD = -35;
+        std::memcpy(&frame[62], &velD, 4);
 
         // speed at offset 66: 1500 mm/s → 1.5 m/s
         int32_t speed = 1500;
@@ -132,37 +143,81 @@ TEST_F(NavPvtTest, DeserializesDateAndTime)
     EXPECT_EQ(pvt.date.month, 3);
     EXPECT_EQ(pvt.date.day, 15);
     EXPECT_TRUE(pvt.date.valid);
+    EXPECT_TRUE(pvt.date.confirmed);
 
     EXPECT_EQ(pvt.utc.hh, 12);
     EXPECT_EQ(pvt.utc.mm, 30);
     EXPECT_EQ(pvt.utc.ss, 45);
     EXPECT_EQ(pvt.utc.nano, -50);
     EXPECT_TRUE(pvt.utc.valid);
+    EXPECT_TRUE(pvt.utc.fullyResolved);
+    EXPECT_TRUE(pvt.utc.confirmed);
     EXPECT_EQ(pvt.utc.accuracy, 50);
 
     EXPECT_EQ(pvt.iTOW, 304245200u);
 }
 
-TEST_F(NavPvtTest, ValidDateWithoutValidTime)
+TEST_F(NavPvtTest, FlagsFollowEveryCombinationOfBits)
+{
+    for (int bits = 0; bits < 64; bits++)
+    {
+        SCOPED_TRACE(bits);
+        const bool validDate = bits & 0x01;
+        const bool validTime = bits & 0x02;
+        const bool fullyResolved = bits & 0x04;
+        const bool confirmedAvai = bits & 0x08;
+        const bool confirmedDate = bits & 0x10;
+        const bool confirmedTime = bits & 0x20;
+
+        auto frame = buildPvtFrame();
+        frame[17] = bits & 0x07;
+        frame[28] = (bits >> 3) << 5;
+        UBX_NAV_PVT msg;
+        ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+        EXPECT_EQ(msg.pvt().date.valid, validDate);
+        EXPECT_EQ(msg.pvt().date.confirmed, confirmedAvai && confirmedDate);
+        EXPECT_EQ(msg.pvt().utc.valid, validTime);
+        EXPECT_EQ(msg.pvt().utc.fullyResolved, fullyResolved);
+        EXPECT_EQ(msg.pvt().utc.confirmed, confirmedAvai && confirmedTime);
+    }
+}
+
+TEST_F(NavPvtTest, UnconfirmedDateAndTimeAreValid)
 {
     auto frame = buildPvtFrame();
-    frame[17] = 0x01;  // validDate only
+    frame[28] = 0x20;
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
     EXPECT_TRUE(msg.pvt().date.valid);
-    EXPECT_FALSE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().date.confirmed);
+    EXPECT_TRUE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().utc.confirmed);
 }
 
-TEST_F(NavPvtTest, ValidTimeWithoutValidDate)
+TEST_F(NavPvtTest, TimeNotFullyResolvedIsValid)
 {
     auto frame = buildPvtFrame();
-    frame[17] = 0x02;  // validTime only
+    frame[17] = 0x03;
     UBX_NAV_PVT msg;
     ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
 
-    EXPECT_FALSE(msg.pvt().date.valid);
     EXPECT_TRUE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().utc.fullyResolved);
+}
+
+TEST_F(NavPvtTest, NothingIsConfirmedWithoutConfirmationInfo)
+{
+    auto frame = buildPvtFrame();
+    frame[28] = 0xC0;  // confirmedDate and confirmedTime without confirmedAvai
+    UBX_NAV_PVT msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+    EXPECT_TRUE(msg.pvt().date.valid);
+    EXPECT_FALSE(msg.pvt().date.confirmed);
+    EXPECT_TRUE(msg.pvt().utc.valid);
+    EXPECT_FALSE(msg.pvt().utc.confirmed);
 }
 
 TEST_F(NavPvtTest, DeserializesFixInfo)
@@ -175,7 +230,7 @@ TEST_F(NavPvtTest, DeserializesFixInfo)
     EXPECT_EQ(pvt.fixType, EFixType::Fix3D);
     EXPECT_EQ(pvt.fixStatus, EFixStatus::Active);
     EXPECT_EQ(pvt.fixQuality, EFixQuality::GpsFix2D3D);
-    EXPECT_EQ(pvt.visibleSatellites, 12);
+    EXPECT_EQ(pvt.satellitesUsedInFix, 12);
 }
 
 TEST_F(NavPvtTest, DeserializesPosition)
@@ -204,6 +259,43 @@ TEST_F(NavPvtTest, DeserializesAccuracyAndSpeed)
     EXPECT_NEAR(pvt.heading, 180.0f, 0.01f);
     EXPECT_NEAR(pvt.speedAccuracy, 0.5f, 0.01f);
     EXPECT_NEAR(pvt.headingAccuracy, 10.0f, 0.01f);
+}
+
+TEST_F(NavPvtTest, DeserializesSignedNedVelocity)
+{
+    auto frame = buildPvtFrame();
+    UBX_NAV_PVT msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+    EXPECT_FLOAT_EQ(msg.pvt().velocityNorth, 1.2f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityEast, -0.9f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityDown, -0.035f);
+
+    int32_t velN = -2500;
+    std::memcpy(&frame[54], &velN, 4);
+    int32_t velE = 40;
+    std::memcpy(&frame[58], &velE, 4);
+    int32_t velD = 1001;
+    std::memcpy(&frame[62], &velD, 4);
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+    EXPECT_FLOAT_EQ(msg.pvt().velocityNorth, -2.5f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityEast, 0.04f);
+    EXPECT_FLOAT_EQ(msg.pvt().velocityDown, 1.001f);
+}
+
+TEST_F(NavPvtTest, CorrectionAgeCodesAboveTwelveMeanAtLeast120s)
+{
+    for (uint16_t code = 0; code < 16; code++)
+    {
+        SCOPED_TRACE(code);
+        auto frame = buildPvtFrame();
+        const uint16_t flags3 = 0xFFE1 | (code << 1);
+        std::memcpy(&frame[84], &flags3, 2);
+        UBX_NAV_PVT msg;
+        ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x07)));
+
+        EXPECT_EQ(msg.pvt().lastCorrectionAge,
+            ECorrectionAge(std::min<uint16_t>(code, 12)));
+    }
 }
 
 TEST_F(NavPvtTest, DGNSSQuality)
@@ -782,6 +874,7 @@ std::vector<ReceivedMessage> receivedMessages()
         { "NAV-DOP",      UBX_NAV_DOP,      0x01, 0x04, std::vector<uint8_t>(18) },
         { "NAV-EOE",      UBX_NAV_EOE,      0x01, 0x61, std::vector<uint8_t>(4) },
         { "NAV-GEOFENCE", UBX_NAV_GEOFENCE, 0x01, 0x39, payloadWithCount(8 + 2, 6) },
+        { "NAV-HPPOSLLH", UBX_NAV_HPPOSLLH, 0x01, 0x14, std::vector<uint8_t>(36) },
         { "NAV-PVT",      UBX_NAV_PVT,      0x01, 0x07, std::vector<uint8_t>(92) },
         { "NAV-SAT",      UBX_NAV_SAT,      0x01, 0x35, payloadWithCount(8 + 12, 5) },
         { "TIM-TM2",      UBX_TIM_TM2,      0x0D, 0x03, std::vector<uint8_t>(28) },
@@ -833,6 +926,60 @@ TEST(UbxFactory, IgnoresInputOnlyMessages)
     EXPECT_EQ(factory.create(EUbxMsg::END_UBX, valset), nullptr);
 }
 
+class NavHpposllhTest : public ::testing::Test
+{
+protected:
+    std::vector<uint8_t> buildHpposllhFrame()
+    {
+        std::vector<uint8_t> frame(6 + 36, 0);
+        const uint32_t iTOW = 304245200;
+        std::memcpy(&frame[10], &iTOW, 4);
+        const int32_t lon = -1234567890;
+        std::memcpy(&frame[14], &lon, 4);
+        const int32_t lat = 523456789;
+        std::memcpy(&frame[18], &lat, 4);
+        const int32_t height = -12345;
+        std::memcpy(&frame[22], &height, 4);
+        const int32_t hMSL = 45678;
+        std::memcpy(&frame[26], &hMSL, 4);
+        frame[30] = static_cast<uint8_t>(-55);
+        frame[31] = 99;
+        frame[32] = static_cast<uint8_t>(-9);
+        frame[33] = 5;
+        const uint32_t hAcc = 123;
+        std::memcpy(&frame[34], &hAcc, 4);
+        const uint32_t vAcc = 4567;
+        std::memcpy(&frame[38], &vAcc, 4);
+        return completeFrame(frame, 0x01, 0x14);
+    }
+};
+
+TEST_F(NavHpposllhTest, AddsHighPrecisionDigits)
+{
+    UBX_NAV_HPPOSLLH msg;
+    ASSERT_TRUE(msg.deserialize(buildHpposllhFrame()));
+    const auto position = msg.position();
+
+    EXPECT_EQ(position.iTOW, 304245200u);
+    EXPECT_FALSE(position.invalidLlh);
+    EXPECT_NEAR(position.longitude, -123.456789055, 1e-12);
+    EXPECT_NEAR(position.latitude, 52.345678999, 1e-12);
+    EXPECT_NEAR(position.altitude, -12.3459, 1e-9);
+    EXPECT_NEAR(position.altitudeMSL, 45.6785, 1e-9);
+    EXPECT_FLOAT_EQ(position.horizontalAccuracy, 0.0123f);
+    EXPECT_FLOAT_EQ(position.verticalAccuracy, 0.4567f);
+}
+
+TEST_F(NavHpposllhTest, ReadsInvalidLlhFlag)
+{
+    auto frame = buildHpposllhFrame();
+    frame[9] = 0x01;
+    UBX_NAV_HPPOSLLH msg;
+    ASSERT_TRUE(msg.deserialize(completeFrame(frame, 0x01, 0x14)));
+
+    EXPECT_TRUE(msg.position().invalidLlh);
+}
+
 TEST(NavPvtReject, KeepsPreviousStateOnShortFrame)
 {
     std::vector<uint8_t> payload(92, 0);
@@ -844,7 +991,7 @@ TEST(NavPvtReject, KeepsPreviousStateOnShortFrame)
     payload[23] = 3;
     payload.pop_back();
     EXPECT_FALSE(msg.deserialize(frameWithPayload(pvt, payload)));
-    EXPECT_EQ(msg.pvt().visibleSatellites, 12);
+    EXPECT_EQ(msg.pvt().satellitesUsedInFix, 12);
 }
 
 TEST(NavSatReject, CountLargerThanPayload)

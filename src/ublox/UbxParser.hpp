@@ -16,6 +16,7 @@
 #include "UbxCallbacks.hpp"
 #include "UbxFactory.hpp"
 #include "common/Notifier.hpp"
+#include "gpsd/UbxFrameQueue.hpp"
 #include "ubxmsg/IUbxMsg.hpp"
 
 
@@ -28,7 +29,8 @@ public:
     static constexpr std::size_t maxFrameSize = 4096;
 
     explicit UbxParser(IUbloxConfigRegistry& configRegistry,
-        NavigationStore& navigationStore, Notifier& timeMarkNotifier);
+        NavigationStore& navigationStore, Notifier& timeMarkNotifier,
+        UbxFrameQueue& gpsdUbxFramesQueue);
 
     // Dispatches every complete frame in `buffer` and returns the frame cut
     // off at its end, as a view into `buffer` (empty when there is none).
@@ -68,6 +70,7 @@ private:
     std::array<std::span<const uint8_t>, maxNumberOfFrames_> frames_;
     std::array<std::span<const uint8_t>, maxNumberOfFrames_>::iterator endFrameIt_;
     IUbloxConfigRegistry& configRegistry_;
+    UbxFrameQueue& gpsdUbxFramesQueue_;
     UbxCallbacks ubxCallbacks_;
     UbxFactory ubxFactory_;
 };

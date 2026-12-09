@@ -1002,7 +1002,7 @@ function initializeSocket() {
         location.reload();
     });
 
-    // Caster status updates (native mode, RTK HAT base only)
+    // Caster status updates (RTK HAT base only)
     socket.on('caster_status', function(data) {
         updateCasterUI(data.state, data.message || null, data.client_count);
     });
@@ -1043,6 +1043,13 @@ function initializeSocket() {
             while (panel.childNodes.length > 200) panel.removeChild(panel.firstChild);
             panel.scrollTop = panel.scrollHeight;
         }
+
+        // Caster clients and the link of the server
+        var clientCount = document.getElementById('caster-client-count');
+        if (clientCount && payload.caster_clients != null) {
+            clientCount.textContent = payload.caster_clients;
+        }
+        syncServerUI(payload.server_state);
 
         // Stats
         var stats = payload.stats || {};
@@ -1360,7 +1367,7 @@ function updateGPSData(data) {
     
     // Update status bar
     document.getElementById('fix-status').textContent = pvt.fix_status;
-    document.getElementById('satellites').textContent = pvt.visible_satellites;
+    document.getElementById('satellites').textContent = pvt.satellites_used_in_fix;
     
     // Update data table
     updateDataField('data-utc-time', pvt.utc_time);
@@ -1369,7 +1376,7 @@ function updateGPSData(data) {
     updateDataField('data-fix-quality', pvt.fix_quality);
     updateDataField('data-fix-status', pvt.fix_status);
     updateDataField('data-fix-type', pvt.fix_type);
-    updateDataField('data-satellites', pvt.visible_satellites);
+    updateDataField('data-satellites', pvt.satellites_used_in_fix);
     updateDataField('data-latitude', `${pvt.latitude.toFixed(7)}°`);
     updateDataField('data-longitude', `${pvt.longitude.toFixed(7)}°`);
     updateDataField('data-altitude-msl', `${pvt.altitude_msl.toFixed(1)} m`);
@@ -2432,7 +2439,7 @@ function setupConfigPanel() {
         });
     }
 
-    // NTRIP connect / disconnect buttons (native mode, RTK HAT)
+    // NTRIP connect / disconnect buttons (RTK HAT)
     const ntripConnectBtn = document.getElementById('ntrip-connect-btn');
     const ntripDisconnectBtn = document.getElementById('ntrip-disconnect-btn');
     if (ntripConnectBtn) {
@@ -2471,7 +2478,7 @@ function setupConfigPanel() {
         fetchMountsBtn.addEventListener('click', ntripFetchMountpoints);
     }
 
-    // Caster start / stop buttons (native mode, RTK HAT base)
+    // Caster start / stop buttons (RTK HAT base)
     const casterStartBtn = document.getElementById('caster-start-btn');
     const casterStopBtn = document.getElementById('caster-stop-btn');
     if (casterStartBtn) {
@@ -2479,7 +2486,7 @@ function setupConfigPanel() {
         casterStopBtn.addEventListener('click', casterStop);
     }
 
-    // NtripServer start / stop buttons (native mode, RTK HAT base)
+    // NtripServer start / stop buttons (RTK HAT base)
     const serverStartBtn = document.getElementById('server-start-btn');
     const serverStopBtn = document.getElementById('server-stop-btn');
     if (serverStartBtn) {
@@ -2489,6 +2496,13 @@ function setupConfigPanel() {
 
     // Toggle NTRIP sub-pane based on current RTK mode
     updateNtripPane();
+
+    for (const name of CONSTELLATIONS) {
+        const box = constellationBox(name);
+        if (box) box.addEventListener('change', updateConstellationsForm);
+    }
+    if (rtkEn) rtkEn.addEventListener('change', updateConstellationsForm);
+    updateConstellationsForm();
 
     // Time Base toggles
     const tbEn = document.getElementById('cfg-tb-en');
@@ -2709,6 +2723,71 @@ function clearGeofenceRows() {
     geoFenceCount = 0;
 }
 
+// Highest measurement rate per HAT for the major constellations in use, from
+// the u-blox data sheets as in gnsshat src/ublox/GnssConfig.cpp. A set without
+// its own entry has the limit of the first one.
+const RATE_LIMITS_HZ = {
+    'L1 GNSS HAT': {
+        'gps,galileo,beidou,glonass': 25,
+    },
+    'L1/L5 GNSS RTK HAT': {
+        'gps,galileo,beidou,glonass': 7,
+        'gps,galileo,beidou': 8,
+        'gps,galileo': 14,
+        'gps,glonass': 20,
+        'gps,beidou': 11,
+        'gps': 25,
+    },
+    'L1/L5 GNSS TIME HAT': {
+        'gps,galileo,beidou': 8,
+        'gps,galileo': 8,
+        'gps,beidou': 8,
+        'gps': 10,
+    },
+};
+const RTK_RATE_LIMITS_HZ = {
+    ...RATE_LIMITS_HZ['L1/L5 GNSS RTK HAT'],
+    'gps,glonass': 15,
+    'gps,beidou': 10,
+};
+const MAJOR_CONSTELLATIONS = ['gps', 'galileo', 'beidou', 'glonass'];
+const CONSTELLATIONS = [...MAJOR_CONSTELLATIONS, 'qzss', 'sbas'];
+
+function constellationBox(name) {
+    return document.getElementById(`cfg-const-${name}`);
+}
+
+function readConstellations() {
+    return Object.fromEntries(CONSTELLATIONS.map(name => {
+        const box = constellationBox(name);
+        return [name, !!box && box.checked];
+    }));
+}
+
+function maxMeasurementRate(constellations) {
+    const rtkEn = document.getElementById('cfg-rtk-en');
+    const limits = (rtkEn && rtkEn.checked)
+        ? RTK_RATE_LIMITS_HZ : RATE_LIMITS_HZ[window.HAT_NAME];
+    if (!limits) return 25;
+    const systems = MAJOR_CONSTELLATIONS
+        .filter(name => constellations[name]).join(',');
+    return limits[systems] ?? Object.values(limits)[0];
+}
+
+function updateConstellationsForm() {
+    const gps = constellationBox('gps');
+    if (!gps) return;
+    for (const name of ['qzss', 'sbas']) {
+        const box = constellationBox(name);
+        box.disabled = !gps.checked;
+        if (!gps.checked) box.checked = false;
+    }
+    const max = maxMeasurementRate(readConstellations());
+    document.getElementById('cfg-rate').max = max;
+    document.getElementById('cfg-rate-limit').textContent =
+        `Up to ${max} Hz with these constellations`;
+}
+
 // Navigation filters the form has no field for (set in the node's YAML in
 // ros2 mode). Kept from the last loaded config and sent back unchanged, so
 // Send Config does not drop them.
@@ -2729,6 +2808,15 @@ function populateFormFromConfig(config) {
 
     // Dynamic model
     document.getElementById('cfg-dynmodel').value = config.dynamic_model ?? 2;
+
+    // Constellations, null = all of the HAT. A ros2 node without the
+    // field leaves the key out.
+    const constSection = document.getElementById('cfg-constellations-section');
+    constSection.style.display = ('constellations' in config) ? '' : 'none';
+    for (const name of CONSTELLATIONS) {
+        const box = constellationBox(name);
+        if (box) box.checked = !config.constellations || config.constellations[name];
+    }
 
     // Navigation Filters — only min_elev_deg is exposed in the UI.
     const navMaskRange = document.getElementById('cfg-navfilt-minelev');
@@ -2947,6 +3035,8 @@ function populateFormFromConfig(config) {
     if (ros2SaveYaml) {
         ros2SaveYaml.checked = !!config.save_to_yaml;
     }
+
+    updateConstellationsForm();
 }
 
 // Reads a number field where 0 is a valid value (Portable, falling edge,
@@ -2962,6 +3052,15 @@ function buildConfigFromForm() {
         measurement_rate_hz: parseInt(document.getElementById('cfg-rate').value) || 1,
         dynamic_model: readNumberField('cfg-dynmodel', parseInt, 2),
     };
+
+    // All of the HAT on is sent as null, the library default.
+    const constSection = document.getElementById('cfg-constellations-section');
+    if (constSection.style.display !== 'none') {
+        const constellations = readConstellations();
+        const allOn = CONSTELLATIONS.every(
+            name => !constellationBox(name) || constellations[name]);
+        config.constellations = allOn ? null : constellations;
+    }
 
     // Navigation Filters — emit each sub-field only if it differs from
     // the receiver default (keeps the outgoing config minimal and avoids
@@ -3240,8 +3339,15 @@ async function sendConfig() {
     const config = buildConfigFromForm();
 
     // Basic validation
-    if (config.measurement_rate_hz < 1 || config.measurement_rate_hz > 25) {
-        showConfigStatus('Measurement rate must be 1-25 Hz', true);
+    const constellations = readConstellations();
+    if (!MAJOR_CONSTELLATIONS.some(name => constellations[name])) {
+        showConfigStatus('Enable at least one of GPS, Galileo, BeiDou and GLONASS', true);
+        return;
+    }
+    const maxRate = maxMeasurementRate(constellations);
+    if (config.measurement_rate_hz < 1 || config.measurement_rate_hz > maxRate) {
+        showConfigStatus(
+            `Measurement rate must be 1-${maxRate} Hz with these constellations`, true);
         return;
     }
 
@@ -3279,7 +3385,7 @@ async function sendConfig() {
 }
 
 
-// ─── NTRIP Client / Caster (native mode, RTK HAT) ─────────────────────────
+// ─── NTRIP Client / Caster (native and ros2 mode, RTK HAT) ────────────────
 
 function updateNtripPane() {
     // Toggle NTRIP sub-pane sections based on RTK enable + mode from config form
@@ -3576,6 +3682,18 @@ function updateServerUI(status, errorMsg) {
     }
 }
 
+// Follow the state reported by the app; null means that the server is stopped
+function syncServerUI(state) {
+    const badge = document.getElementById('server-status');
+    if (!badge) return;
+    if (state) {
+        updateServerUI(state);
+    } else if (badge.classList.contains('connected') ||
+               badge.classList.contains('reconnecting')) {
+        updateServerUI('stopped');
+    }
+}
+
 async function serverStart() {
     const host = (document.getElementById('cfg-server-host') || {}).value || '';
     const port = parseInt(document.getElementById('cfg-server-port').value) || 2101;
@@ -3633,7 +3751,8 @@ async function serverStop() {
 
 async function restoreNtripStatus() {
     // On page load, check if NTRIP client/caster is already running (survives page refresh)
-    if (window.APP_MODE !== 'native' || window.HAT_NAME !== 'L1/L5 GNSS RTK HAT') return;
+    if (!['native', 'ros2'].includes(window.APP_MODE) ||
+        window.HAT_NAME !== 'L1/L5 GNSS RTK HAT') return;
 
     // Restore client status
     try {

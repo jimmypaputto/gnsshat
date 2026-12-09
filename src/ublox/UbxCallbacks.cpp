@@ -19,6 +19,7 @@
 #include "ubxmsg/UBX_NAV_DOP.hpp"
 #include "ubxmsg/UBX_NAV_EOE.hpp"
 #include "ubxmsg/UBX_NAV_GEOFENCE.hpp"
+#include "ubxmsg/UBX_NAV_HPPOSLLH.hpp"
 #include "ubxmsg/UBX_NAV_PVT.hpp"
 #include "ubxmsg/UBX_NAV_SAT.hpp"
 #include "ubxmsg/UBX_TIM_TM2.hpp"
@@ -87,15 +88,18 @@ UbxCallbacks::UbxCallbacks(IUbloxConfigRegistry& configRegistry,
         navigationStore.geofencingNav(ubxNavGeofence.nav());
     };
 
-    callbacks_[to_underlying(UBX_NAV_EOE)] = [this](ubxmsg::IUbxMsg& ubxMsg) -> void {
+    callbacks_[to_underlying(UBX_NAV_EOE)] = [this, &navigationStore](ubxmsg::IUbxMsg& ubxMsg) -> void {
         const auto& ubxNavEoe = static_cast<ubxmsg::UBX_NAV_EOE&>(ubxMsg);
-        // The module ends every epoch with NAV-EOE, after all its NAV
-        // messages, however the run loop splits them between reads. Without
-        // the epoch's NAV-PVT (a corrupted frame, or a first read that began
-        // mid-epoch) the store still holds the previous one: reporting the
-        // epoch would hand that one out again.
-        if (pvtITOW_ == ubxNavEoe.iTOW())
-            navigationEpochSeen_ = true;
+        if (pvtITOW_ != ubxNavEoe.iTOW())
+            return;
+        navigationStore.commitEpoch();
+        navigationEpochSeen_ = true;
+    };
+
+    callbacks_[to_underlying(UBX_NAV_HPPOSLLH)] = [&navigationStore](ubxmsg::IUbxMsg& ubxMsg) -> void {
+        const auto& ubxNavHpposllh =
+            static_cast<ubxmsg::UBX_NAV_HPPOSLLH&>(ubxMsg);
+        navigationStore.highPrecisionPosition(ubxNavHpposllh.position());
     };
 
     callbacks_[to_underlying(UBX_NAV_PVT)] = [this, &navigationStore](ubxmsg::IUbxMsg& ubxMsg) -> void {

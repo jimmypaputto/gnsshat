@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include "ublox/NmeaTime.hpp"
+#include "gpsd/NmeaTime.hpp"
 
 using namespace JimmyPaputto;
 
@@ -15,7 +15,8 @@ PositionVelocityTime epoch(uint16_t year, uint8_t month, uint8_t day,
     uint8_t hh, uint8_t mm, uint8_t ss, int32_t nano)
 {
     PositionVelocityTime pvt{};
-    pvt.date = { day, month, year, true };
+    pvt.date = { .day = day, .month = month, .year = year, .valid = true,
+        .confirmed = true };
     pvt.utc.hh = hh;
     pvt.utc.mm = mm;
     pvt.utc.ss = ss;
@@ -69,12 +70,12 @@ TEST(NmeaTime, NegativeNanoAtMidnightBelongsToThePreviousDay)
     EXPECT_EQ(NmeaTime::zdaDate(pvt), "31,12,2026");
 }
 
-TEST(NmeaTime, TimeWithoutValidDate)
+TEST(NmeaTime, NoTimeWithoutValidDate)
 {
     auto pvt = epoch(0, 0, 0, 23, 59, 59, 999'000'000);
     pvt.date.valid = false;
 
-    EXPECT_EQ(NmeaTime::time(pvt), "000000.00");
+    EXPECT_EQ(NmeaTime::time(pvt), "");
     EXPECT_EQ(NmeaTime::rmcDate(pvt), "");
     EXPECT_EQ(NmeaTime::zdaDate(pvt), ",,");
 }

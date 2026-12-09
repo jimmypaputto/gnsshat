@@ -21,34 +21,14 @@ def create_default_config() -> dict:
     }
 
 
-def rf_band_to_str(band_id: int) -> str:
-    """Convert RF band ID to human readable string"""
-    return gnsshat.RfBand(band_id).name
-
-
-def jamming_state_to_str(state: int) -> str:
-    """Convert jamming state to human readable string"""
-    return gnsshat.JammingState(state).name
-
-
-def antenna_status_to_str(status: int) -> str:
-    """Convert antenna status to human readable string"""
-    return gnsshat.AntennaStatus(status).name
-
-
-def antenna_power_to_str(power: int) -> str:
-    """Convert antenna power to human readable string"""
-    return gnsshat.AntennaPower(power).name
-
-
 def print_rf_block(rf_block):
     """Print detailed RF block information"""
-    print(f"RF Block {rf_block.gnss_band} ({rf_band_to_str(rf_block.gnss_band)} band):")
+    print(f"RF Block {rf_block.id} ({rf_block.gnss_band.name} band):")
     print(f"  Noise per ms: {rf_block.noise_per_ms}")
     print(f"  AGC monitor, percentage of max gain: {rf_block.agc_monitor:.2f}%")
-    print(f"  Antenna status: {antenna_status_to_str(rf_block.antenna_status)}")
-    print(f"  Antenna power: {antenna_power_to_str(rf_block.antenna_power)}")
-    print(f"  Jamming state: {jamming_state_to_str(rf_block.jamming_state)}")
+    print(f"  Antenna status: {rf_block.antenna_status.name}")
+    print(f"  Antenna power: {rf_block.antenna_power.name}")
+    print(f"  Jamming state: {rf_block.jamming_state.name}")
     print(f"  CW interference suppression level: "
           f"{rf_block.cw_interference_suppression_level:.2f}%")
     print(f"  POST status: 0x{rf_block.post_status:08X}")

@@ -46,6 +46,20 @@ static_assert(static_cast<int>(EFixType::Fix3D) == JP_GNSS_FIX_TYPE_FIX_3D);
 static_assert(static_cast<int>(EFixType::GnssWithDeadReckoning) == JP_GNSS_FIX_TYPE_GNSS_WITH_DEAD_RECKONING);
 static_assert(static_cast<int>(EFixType::TimeOnlyFix) == JP_GNSS_FIX_TYPE_TIME_ONLY_FIX);
 
+static_assert(static_cast<int>(ECorrectionAge::NotAvailable) == JP_GNSS_CORRECTION_AGE_NOT_AVAILABLE);
+static_assert(static_cast<int>(ECorrectionAge::Under1s) == JP_GNSS_CORRECTION_AGE_UNDER_1_S);
+static_assert(static_cast<int>(ECorrectionAge::From1To2s) == JP_GNSS_CORRECTION_AGE_FROM_1_TO_2_S);
+static_assert(static_cast<int>(ECorrectionAge::From2To5s) == JP_GNSS_CORRECTION_AGE_FROM_2_TO_5_S);
+static_assert(static_cast<int>(ECorrectionAge::From5To10s) == JP_GNSS_CORRECTION_AGE_FROM_5_TO_10_S);
+static_assert(static_cast<int>(ECorrectionAge::From10To15s) == JP_GNSS_CORRECTION_AGE_FROM_10_TO_15_S);
+static_assert(static_cast<int>(ECorrectionAge::From15To20s) == JP_GNSS_CORRECTION_AGE_FROM_15_TO_20_S);
+static_assert(static_cast<int>(ECorrectionAge::From20To30s) == JP_GNSS_CORRECTION_AGE_FROM_20_TO_30_S);
+static_assert(static_cast<int>(ECorrectionAge::From30To45s) == JP_GNSS_CORRECTION_AGE_FROM_30_TO_45_S);
+static_assert(static_cast<int>(ECorrectionAge::From45To60s) == JP_GNSS_CORRECTION_AGE_FROM_45_TO_60_S);
+static_assert(static_cast<int>(ECorrectionAge::From60To90s) == JP_GNSS_CORRECTION_AGE_FROM_60_TO_90_S);
+static_assert(static_cast<int>(ECorrectionAge::From90To120s) == JP_GNSS_CORRECTION_AGE_FROM_90_TO_120_S);
+static_assert(static_cast<int>(ECorrectionAge::AtLeast120s) == JP_GNSS_CORRECTION_AGE_AT_LEAST_120_S);
+
 static_assert(static_cast<int>(ETimepulsePinPolarity::FallingEdgeAtTopOfSecond) == JP_GNSS_TIMEPULSE_POLARITY_FALLING_EDGE);
 static_assert(static_cast<int>(ETimepulsePinPolarity::RisingEdgeAtTopOfSecond) == JP_GNSS_TIMEPULSE_POLARITY_RISING_EDGE);
 
@@ -115,6 +129,9 @@ static_assert(static_cast<int>(EBootType::SystemReset)    == JP_GNSS_BOOT_TYPE_S
 static_assert(static_cast<int>(ERtkMode::Base) == JP_GNSS_RTK_MODE_BASE);
 static_assert(static_cast<int>(ERtkMode::Rover) == JP_GNSS_RTK_MODE_ROVER);
 
+static_assert(static_cast<int>(ERtkCorrections::Full) == JP_GNSS_RTK_CORRECTIONS_FULL);
+static_assert(static_cast<int>(ERtkCorrections::Tiny) == JP_GNSS_RTK_CORRECTIONS_TINY);
+
 static_assert(static_cast<int>(ETimeMarkMode::Single) == JP_GNSS_TIME_MARK_MODE_SINGLE);
 static_assert(static_cast<int>(ETimeMarkMode::Running) == JP_GNSS_TIME_MARK_MODE_RUNNING);
 
@@ -124,6 +141,9 @@ static_assert(static_cast<int>(ETimeMarkRun::Stopped) == JP_GNSS_TIME_MARK_RUN_S
 static_assert(static_cast<int>(ETimeMarkTimeBase::ReceiverTime) == JP_GNSS_TIME_MARK_TIME_BASE_RECEIVER);
 static_assert(static_cast<int>(ETimeMarkTimeBase::GnssTime) == JP_GNSS_TIME_MARK_TIME_BASE_GNSS);
 static_assert(static_cast<int>(ETimeMarkTimeBase::UTC) == JP_GNSS_TIME_MARK_TIME_BASE_UTC);
+
+static_assert(static_cast<int>(EGpsdProtocol::Ubx) == JP_GNSS_GPSD_PROTOCOL_UBX);
+static_assert(static_cast<int>(EGpsdProtocol::Nmea) == JP_GNSS_GPSD_PROTOCOL_NMEA);
 
 namespace
 {
@@ -269,14 +289,14 @@ TimepulsePinConfig convert_timepulse_config(
     return cpp_config;
 }
 
-std::optional<BaseConfig> convert_base_config(
-    const jp_gnss_base_config_t& c_base)
+template <typename CBaseConfig>
+std::optional<BaseConfig::Mode> convert_base_mode(const CBaseConfig& c_base)
 {
-    BaseConfig base;
+    BaseConfig::Mode mode;
 
     if (c_base.base_mode == JP_GNSS_BASE_MODE_SURVEY_IN)
     {
-        base.mode = BaseConfig::SurveyIn {
+        mode = BaseConfig::SurveyIn {
             .minimumObservationTime_s =
                 c_base.survey_in.minimum_observation_time_s,
             .requiredPositionAccuracy_m =
@@ -321,7 +341,7 @@ std::optional<BaseConfig> convert_base_config(
             return std::nullopt;
         }
 
-        base.mode = fp;
+        mode = fp;
     }
     else
     {
@@ -334,7 +354,30 @@ std::optional<BaseConfig> convert_base_config(
         return std::nullopt;
     }
 
-    return base;
+    return mode;
+}
+
+std::optional<TimeBaseConfig> convert_time_base_config(
+    const jp_gnss_time_base_config_t& c_base)
+{
+    const auto mode = convert_base_mode(c_base);
+    if (!mode)
+        return std::nullopt;
+
+    return TimeBaseConfig { .mode = *mode };
+}
+
+std::optional<RtkBaseConfig> convert_rtk_base_config(
+    const jp_gnss_rtk_base_config_t& c_base)
+{
+    const auto mode = convert_base_mode(c_base);
+    if (!mode)
+        return std::nullopt;
+
+    return RtkBaseConfig {
+        .mode = *mode,
+        .corrections = static_cast<ERtkCorrections>(c_base.corrections)
+    };
 }
 
 std::optional<RtkConfig> convert_rtk_config(
@@ -345,7 +388,7 @@ std::optional<RtkConfig> convert_rtk_config(
 
     if (c_rtk.has_base_config)
     {
-        auto base = convert_base_config(c_rtk.base);
+        auto base = convert_rtk_base_config(c_rtk.base);
         if (!base)
             return std::nullopt;
         rtk.base = *base;
@@ -404,7 +447,8 @@ std::optional<GnssConfig> convert_gnss_config(
 
         if (c_config.timing.has_time_base)
         {
-            auto timeBase = convert_base_config(c_config.timing.time_base);
+            auto timeBase =
+                convert_time_base_config(c_config.timing.time_base);
             if (!timeBase)
                 return std::nullopt;
             timing.timeBase = *timeBase;
@@ -432,6 +476,19 @@ std::optional<GnssConfig> convert_gnss_config(
         if (src.has_p_acc_mask_m)   f.pAccMask_m    = src.p_acc_mask_m;
         if (src.has_t_acc_mask_m)   f.tAccMask_m    = src.t_acc_mask_m;
         cpp_config.navigationFilters = f;
+    }
+
+    if (c_config.has_constellations)
+    {
+        const auto& src = c_config.constellations;
+        cpp_config.constellations = GnssConfig::Constellations {
+            .gps = src.gps,
+            .galileo = src.galileo,
+            .beidou = src.beidou,
+            .glonass = src.glonass,
+            .qzss = src.qzss,
+            .sbas = src.sbas
+        };
     }
 
     cpp_config.saveToFlash = c_config.save_to_flash;
@@ -462,24 +519,32 @@ jp_gnss_navigation_t convert_navigation(const Navigation& cpp_nav)
     c_nav.pvt.utc.ss = cpp_nav.pvt.utc.ss;
     c_nav.pvt.utc.nano = cpp_nav.pvt.utc.nano;
     c_nav.pvt.utc.valid = cpp_nav.pvt.utc.valid;
+    c_nav.pvt.utc.fully_resolved = cpp_nav.pvt.utc.fullyResolved;
+    c_nav.pvt.utc.confirmed = cpp_nav.pvt.utc.confirmed;
     c_nav.pvt.utc.accuracy = cpp_nav.pvt.utc.accuracy;
     
     c_nav.pvt.date.day = cpp_nav.pvt.date.day;
     c_nav.pvt.date.month = cpp_nav.pvt.date.month;
     c_nav.pvt.date.year = cpp_nav.pvt.date.year;
     c_nav.pvt.date.valid = cpp_nav.pvt.date.valid;
+    c_nav.pvt.date.confirmed = cpp_nav.pvt.date.confirmed;
     
     c_nav.pvt.altitude = cpp_nav.pvt.altitude;
     c_nav.pvt.altitude_msl = cpp_nav.pvt.altitudeMSL;
     c_nav.pvt.latitude = cpp_nav.pvt.latitude;
     c_nav.pvt.longitude = cpp_nav.pvt.longitude;
+    c_nav.pvt.velocity_north = cpp_nav.pvt.velocityNorth;
+    c_nav.pvt.velocity_east = cpp_nav.pvt.velocityEast;
+    c_nav.pvt.velocity_down = cpp_nav.pvt.velocityDown;
     c_nav.pvt.speed_over_ground = cpp_nav.pvt.speedOverGround;
     c_nav.pvt.speed_accuracy = cpp_nav.pvt.speedAccuracy;
     c_nav.pvt.heading = cpp_nav.pvt.heading;
     c_nav.pvt.heading_accuracy = cpp_nav.pvt.headingAccuracy;
-    c_nav.pvt.visible_satellites = cpp_nav.pvt.visibleSatellites;
+    c_nav.pvt.satellites_used_in_fix = cpp_nav.pvt.satellitesUsedInFix;
     c_nav.pvt.horizontal_accuracy = cpp_nav.pvt.horizontalAccuracy;
     c_nav.pvt.vertical_accuracy = cpp_nav.pvt.verticalAccuracy;
+    c_nav.pvt.last_correction_age = static_cast<jp_gnss_correction_age_t>(
+        cpp_nav.pvt.lastCorrectionAge);
     
     c_nav.geofencing.cfg.pio_pin_number = cpp_nav.geofencing.cfg.pioPinNumber;
     c_nav.geofencing.cfg.pin_polarity = convert_pio_pin_polarity(
@@ -778,7 +843,8 @@ void jp_gnss_hat_disable_timepulse(jp_gnss_hat_t* hat)
     hat->instance->disableTimepulse();
 }
 
-bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat)
+bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat,
+    jp_gnss_gpsd_protocol_t protocol)
 {
     if (!hat)
         return false;
@@ -786,7 +852,12 @@ bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat)
     if (!hat->instance)
         return false;
 
-    return hat->instance->startForwardForGpsd();
+    if (protocol != JP_GNSS_GPSD_PROTOCOL_UBX
+        && protocol != JP_GNSS_GPSD_PROTOCOL_NMEA)
+        return false;
+
+    return hat->instance->startForwardForGpsd(
+        static_cast<EGpsdProtocol>(protocol));
 }
 
 void jp_gnss_hat_stop_forward_for_gpsd(jp_gnss_hat_t* hat)
@@ -890,6 +961,13 @@ const char* jp_gnss_fix_type_to_string(jp_gnss_fix_type_t type)
     return result.c_str();
 }
 
+const char* jp_gnss_correction_age_to_string(jp_gnss_correction_age_t age)
+{
+    thread_local std::string result;
+    result = Utils::correctionAge2string(static_cast<ECorrectionAge>(age));
+    return result.c_str();
+}
+
 const char* jp_gnss_antenna_status_to_string(jp_gnss_antenna_status_t status)
 {
     thread_local std::string result;
@@ -958,11 +1036,19 @@ void jp_gnss_gnss_config_init(jp_gnss_gnss_config_t* config)
     config->has_geofencing = false;
     config->has_rtk = false;
     std::memset(&config->rtk, 0, sizeof(config->rtk));
+    config->rtk.base.corrections = JP_GNSS_RTK_CORRECTIONS_FULL;
     config->has_timing = false;
     std::memset(&config->timing, 0, sizeof(config->timing));
     config->has_navigation_filters = false;
     std::memset(
         &config->navigation_filters, 0, sizeof(config->navigation_filters));
+    config->has_constellations = false;
+    config->constellations.gps = true;
+    config->constellations.galileo = true;
+    config->constellations.beidou = true;
+    config->constellations.glonass = true;
+    config->constellations.qzss = true;
+    config->constellations.sbas = true;
     config->save_to_flash = false;
 }
 
@@ -983,6 +1069,7 @@ jp_gnss_wait_result_t jp_gnss_hat_wait_for_event(jp_gnss_hat_t* hat,
     const auto hatEvent =
         event == JP_GNSS_HAT_EVENT_NAVIGATION ? EHatEvent::Navigation
         : event == JP_GNSS_HAT_EVENT_TIME_MARK ? EHatEvent::TimeMark
+        : event == JP_GNSS_HAT_EVENT_RTK_CORRECTIONS ? EHatEvent::RtkCorrections
         : EHatEvent::Timepulse;
     switch (hat->instance->waitForEvent(
         hatEvent, std::chrono::milliseconds(timeout_ms)))
@@ -1002,16 +1089,45 @@ const char* jp_gnss_hat_name(jp_gnss_hat_t* hat)
     return hat->instance->name().data();
 }
 
-static IBase* rtkBase(jp_gnss_hat_t* hat)
+static IRtk* rtk(jp_gnss_hat_t* hat)
 {
     if (!hat || !hat->instance)
         return nullptr;
 
-    IRtk* rtk = hat->instance->rtk();
-    if (!rtk)
+    return hat->instance->rtk();
+}
+
+static const IBase* rtkBase(jp_gnss_hat_t* hat)
+{
+    IRtk* hatRtk = rtk(hat);
+    if (!hatRtk)
         return nullptr;
 
-    return rtk->base();
+    return hatRtk->base();
+}
+
+static IRover* rtkRover(jp_gnss_hat_t* hat)
+{
+    IRtk* hatRtk = rtk(hat);
+    if (!hatRtk)
+        return nullptr;
+
+    return hatRtk->rover();
+}
+
+bool jp_gnss_hat_has_rtk(jp_gnss_hat_t* hat)
+{
+    return rtk(hat) != nullptr;
+}
+
+bool jp_gnss_rtk_has_base(jp_gnss_hat_t* hat)
+{
+    return rtkBase(hat) != nullptr;
+}
+
+bool jp_gnss_rtk_has_rover(jp_gnss_hat_t* hat)
+{
+    return rtkRover(hat) != nullptr;
 }
 
 static jp_gnss_rtk_corrections_t* toCCorrections(
@@ -1055,37 +1171,34 @@ static jp_gnss_rtk_corrections_t* toCCorrections(
     return result;
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_full_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_get_corrections(
     jp_gnss_hat_t* hat)
 {
-    IBase* base = rtkBase(hat);
+    const IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
-    return toCCorrections(base->getFullCorrections());
+    return toCCorrections(base->getCorrections());
 }
 
-jp_gnss_rtk_corrections_t* jp_gnss_rtk_get_tiny_corrections(
+jp_gnss_rtk_corrections_t* jp_gnss_rtk_base_wait_and_get_fresh_corrections(
     jp_gnss_hat_t* hat)
 {
-    IBase* base = rtkBase(hat);
+    const IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
-    return toCCorrections(base->getTinyCorrections());
+    const auto fresh = base->waitAndGetFreshCorrections();
+    if (!fresh)
+        return nullptr;
+
+    return toCCorrections(*fresh);
 }
 
-jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
+jp_gnss_rtcm3_frame_t* jp_gnss_rtk_base_get_rtcm3_frame(jp_gnss_hat_t* hat,
     uint16_t id)
 {
-    if (!hat || !hat->instance)
-        return nullptr;
-
-    IRtk* rtk = hat->instance->rtk();
-    if (!rtk)
-        return nullptr;
-
-    IBase* base = rtk->base();
+    const IBase* base = rtkBase(hat);
     if (!base)
         return nullptr;
 
@@ -1109,17 +1222,13 @@ jp_gnss_rtcm3_frame_t* jp_gnss_rtk_get_rtcm3_frame(jp_gnss_hat_t* hat,
     return result;
 }
 
-bool jp_gnss_rtk_apply_corrections(jp_gnss_hat_t* hat,
+bool jp_gnss_rtk_rover_apply_corrections(jp_gnss_hat_t* hat,
     const jp_gnss_rtcm3_frame_t* frames, uint32_t count)
 {
-    if (!hat || !hat->instance || !frames || count == 0)
+    if (!frames || count == 0)
         return false;
 
-    IRtk* rtk = hat->instance->rtk();
-    if (!rtk)
-        return false;
-
-    IRover* rover = rtk->rover();
+    IRover* rover = rtkRover(hat);
     if (!rover)
         return false;
 

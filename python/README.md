@@ -61,7 +61,7 @@ The `start()` method accepts a Python dict. All fields are optional: `measuremen
 
 ```python
 config = {
-    'measurement_rate_hz': 10,                    # 1-25 Hz
+    'measurement_rate_hz': 5,                     # 1-25 Hz, the HAT may allow less
     'dynamic_model': gnsshat.DynamicModel.AUTOMOTIVE,
     # Timepulse — None or omit to disable
     'timepulse_pin_config': {
@@ -88,7 +88,7 @@ config = {
             'survey_in': {
                 'minimum_observation_time_s': 60,
                 'required_position_accuracy_m': 2.0
-            }
+            },
             # OR for fixed position:
             # 'base_mode': gnsshat.BaseMode.FIXED_POSITION,
             # 'fixed_position': {
@@ -96,6 +96,8 @@ config = {
             #     'lla': {'latitude_deg': 52.2, 'longitude_deg': 21.0, 'height_m': 120.0},
             #     'position_accuracy_m': 0.01
             # }
+            # RTCM3 set the base sends: FULL (MSM7, default when omitted) or TINY (MSM4)
+            'corrections': gnsshat.RtkCorrections.FULL
         }
     },
 
@@ -109,6 +111,18 @@ config = {
                 'required_position_accuracy_m': 5.0
             }
         }
+    },
+
+    # Constellations the receiver uses — None or omit for all of the HAT.
+    # A name that is not given is on. QZSS and SBAS need GPS, the TIME HAT has
+    # no GLONASS.
+    'constellations': {
+        'gps': True,
+        'galileo': True,
+        'beidou': False,
+        'glonass': False,
+        'qzss': True,
+        'sbas': True
     },
 
     # Navigation filters (CFG-NAVSPG) — None or omit to keep the receiver's
@@ -133,11 +147,14 @@ config = {
 }
 ```
 
+The highest measurement rate depends on the HAT and the constellations, see
+[Measurement rate limits](../README.md#measurement-rate-limits).
+
 ## GnssHat Methods
 
 | Method | Description |
 |--------|-------------|
-| `start(config)` | Configure and start the GNSS module. Returns `True` on success, `False` if the config is rejected or startup fails. Raises `TypeError` / `ValueError` for a malformed config dict. |
+| `start(config)` | Configure and start the GNSS module. Returns `True` on success, `False` if the config is rejected, startup fails or the HAT is already started (create a new instance to change the configuration). Raises `TypeError` / `ValueError` for a malformed config dict. |
 | `get_navigation()` | Get current navigation data (non-blocking). |
 | `wait_and_get_fresh_navigation()` | Block until new navigation data arrives. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `None` once the waits are stopped by `shutdown()` or `close()`. |
 | `name()` | Get detected HAT name (e.g. `'L1/L5 GNSS TIME HAT'`). |
@@ -148,14 +165,11 @@ config = {
 | `enable_timepulse()` | Enable 1PPS output on GPIO 5. Raises `RuntimeError` if the line is taken, e.g. by the kernel PPS driver. |
 | `disable_timepulse()` | Disable 1PPS output. |
 | `timepulse()` | Block until next 1PPS interrupt. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `True`, or `False` when the timepulse is not enabled or the waits are stopped. |
-| `start_forward_for_gpsd()` | Start NMEA forwarding to a virtual TTY for gpsd. |
-| `stop_forward_for_gpsd()` | Stop NMEA forwarding. |
+| `start_forward_for_gpsd(protocol=GpsdProtocol.UBX)` | Create the virtual serial port for gpsd and start forwarding to it: the receiver's UBX messages on `/dev/jimmypaputto/gnss` (run gpsd with `-b`), or with `GpsdProtocol.NMEA` NMEA sentences on `/dev/jimmypaputto/gnss-nmea`. One protocol at a time. Raises `RuntimeError` on failure, `ValueError` for an unknown protocol. |
+| `stop_forward_for_gpsd()` | Stop forwarding and remove the virtual serial port. |
 | `join_forward_for_gpsd()` | Block until forwarding is stopped by `stop_forward_for_gpsd()`, `shutdown()`, or `close()`. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. |
-| `get_gpsd_device_path()` | Get the virtual TTY path (e.g. `/dev/pts/3`). Returns `None` if not active. |
-| `rtk_get_full_corrections()` | Get full RTCM3 correction frames from RTK base. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `rtk_get_tiny_corrections()` | Get compact RTCM3 correction frames from RTK base. Returns `list[bytes]`, empty until the base has data. Raises `RuntimeError` if the HAT is not an RTK base. |
-| `rtk_get_rtcm3_frame(msg_id)` | Get a specific RTCM3 frame by message ID. Returns `bytes`. |
-| `rtk_apply_corrections(frames)` | Send RTCM3 correction frames to RTK rover. Takes `list[bytes]`. |
+| `get_gpsd_device_path()` | Get the virtual serial port path (`/dev/jimmypaputto/gnss` or `/dev/jimmypaputto/gnss-nmea`). Returns `None` if not active. |
+| `rtk` | `Rtk` of the L1/L5 GNSS RTK HAT once started, `None` on the other HATs and before `start()`. See [RTK](#rtk). |
 | `get_time_mark()` | Get current time mark data (non-blocking). Returns `TimeMark` or `None`. |
 | `wait_and_get_fresh_time_mark()` | Block until new time mark event arrives. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `None` when the HAT has no time mark input or the waits are stopped. |
 | `shutdown()` | Stop all waits and gpsd forwarding for good: the waits return `None` / `False` and `start()` returns `False` from then on. Releases GIL. Idempotent; safe from another thread and from a Python signal handler. Does not close the HAT: join the threads that use it, then `close()`. |
@@ -181,6 +195,29 @@ Only one thread may call `join_forward_for_gpsd()` at a time per instance.
 Another thread may stop forwarding, read its device path or close the HAT
 while that call waits. The join does not request a stop; repeated joins on an
 open HAT without restarting forwarding return immediately.
+
+## RTK
+
+`hat.rtk` has the RTK part that `start()` configured, as `hat->rtk()` in C++:
+`hat.rtk.base` is an `RtkBase` when `rtk['mode']` was `RtkMode.BASE`,
+`hat.rtk.rover` an `RtkRover` when it was `RtkMode.ROVER`, and the other one
+is `None`. These objects keep the `GnssHat` alive and raise `RuntimeError`
+once it is closed.
+
+| Method | Description |
+|--------|-------------|
+| `RtkBase.get_corrections()` | Get the newest complete epoch of RTCM3 corrections: the MSM frames of the set chosen by `rtk['base']['corrections']` plus 1005 and 1230. Returns `list[bytes]`, empty until the base has data. |
+| `RtkBase.wait_and_get_fresh_corrections()` | Block until the base completes the next epoch of corrections. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `list[bytes]`, or `None` once the waits are stopped. |
+| `RtkBase.get_rtcm3_frame(msg_id)` | Get the newest RTCM3 frame of one message ID. Returns `bytes`; raises `RuntimeError` while the base has not sent this message. |
+| `RtkRover.apply_corrections(frames)` | Send RTCM3 correction frames to the receiver. Takes `list[bytes]`. |
+
+```python
+with gnsshat.GnssHat() as hat:
+    hat.start(config)
+    rtk_base = hat.rtk.base
+    while (corrections := rtk_base.wait_and_get_fresh_corrections()) is not None:
+        caster.feed(corrections)
+```
 
 ## Ctrl+C and signals
 
@@ -221,7 +258,7 @@ All examples in [examples/python](../examples/python) follow this pattern.
 ## Module Functions and Constants
 
 ```python
-gnsshat.version()              # Returns '2.1.0'
+gnsshat.version()              # Returns '3.0.0'
 gnsshat.utc_time_iso8601(nav)  # Convert Navigation or PVT to ISO 8601 string
 gnsshat.fetch_sourcetable(host, port=2101, username='', password='',
                           timeout_ms=5000, use_tls=False, verify_peer=True)
@@ -229,7 +266,7 @@ gnsshat.fetch_sourcetable(host, port=2101, username='', password='',
 
 gnsshat.MAX_GEOFENCES   # 4
 gnsshat.MAX_RF_BLOCKS    # 2
-gnsshat.MAX_SATELLITES   # 64
+gnsshat.MAX_SATELLITES   # 255
 
 import jimmypaputto
 jimmypaputto.__version__       # Version of the installed Python package
@@ -246,7 +283,7 @@ jimmypaputto.__version__       # Version of the installed Python package
 | `geofencing` | `Geofencing` | Geofencing config and status |
 | `rf_blocks` | `list[RfBlock]` | RF band info (up to 2) |
 | `rf_blocks_spectrum` | `list[RfBlockSpectrumData]` | RF spectrum per RF block from UBX-MON-SPAN (up to 2) |
-| `satellites` | `list[SatelliteInfo]` | Tracked satellites (up to 64) |
+| `satellites` | `list[SatelliteInfo]` | Tracked satellites (up to 255) |
 
 `Navigation`, `PositionVelocityTime`, `DilutionOverPrecision`, `RfBlock`,
 `RfBlockSpectrumData`, `SatelliteInfo`, `UtcTime`, `Date`, `TimeMark` and
@@ -264,18 +301,30 @@ fields instead.
 | `longitude` | `float` | Degrees |
 | `altitude` | `float` | Above WGS84 ellipsoid (m) |
 | `altitude_msl` | `float` | Above mean sea level (m) |
+| `velocity_north` | `float` | North component of the velocity (m/s) |
+| `velocity_east` | `float` | East component of the velocity (m/s) |
+| `velocity_down` | `float` | Down component of the velocity (m/s) |
 | `speed_over_ground` | `float` | m/s |
 | `speed_accuracy` | `float` | m/s |
 | `heading` | `float` | Degrees |
 | `heading_accuracy` | `float` | Degrees |
 | `horizontal_accuracy` | `float` | Meters |
 | `vertical_accuracy` | `float` | Meters |
-| `visible_satellites` | `int` | Number of satellites used |
-| `fix_quality` | `int` | `FixQuality` enum value |
-| `fix_status` | `int` | `FixStatus` enum value |
-| `fix_type` | `int` | `FixType` enum value |
-| `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.accuracy` (ns) |
-| `date` | `Date` | `.day`, `.month`, `.year`, `.valid` |
+| `satellites_used_in_fix` | `int` | Number of satellites used in the navigation solution |
+| `fix_quality` | `FixQuality` | Fix quality |
+| `fix_status` | `FixStatus` | Fix status |
+| `fix_type` | `FixType` | Fix type |
+| `last_correction_age` | `CorrectionAge` | Age of the last correction; `NOT_AVAILABLE` without corrections |
+| `utc_time` | `UtcTime` | `.hours`, `.minutes`, `.seconds` (0–60), `.nano` (ns, signed: the epoch is hh:mm:ss + nano), `.valid`, `.fully_resolved`, `.confirmed`, `.accuracy` (ns) |
+| `date` | `Date` | `.day`, `.month`, `.year`, `.valid`, `.confirmed` |
+
+`utc_time.valid` and `date.valid` say that the receiver has a time of day and
+a date (UBX-NAV-PVT `validTime`, `validDate`). How far to trust them is up to
+the application: `utc_time.fully_resolved` is `True` when no ambiguity of
+whole seconds is left, and `utc_time.confirmed` and `date.confirmed` when a
+second, independent source has confirmed the value. Confirmation can take
+many minutes or not come at all, and both stay `False` on a receiver that does
+not report it. Right after a cold start an unconfirmed date can be wrong.
 
 ### DilutionOverPrecision
 
@@ -295,10 +344,10 @@ fields instead.
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | `int` | Index of the RF block in UBX-MON-RF (0 or 1), not the band |
-| `gnss_band` | `int` | `RfBand` enum value — the band this RF block receives |
-| `jamming_state` | `int` | `JammingState` enum value |
-| `antenna_status` | `int` | `AntennaStatus` enum value |
-| `antenna_power` | `int` | `AntennaPower` enum value |
+| `gnss_band` | `RfBand` | The band this RF block receives |
+| `jamming_state` | `JammingState` | Jamming state |
+| `antenna_status` | `AntennaStatus` | Antenna status |
+| `antenna_power` | `AntennaPower` | Antenna power |
 | `post_status` | `int` | POST status word |
 | `noise_per_ms` | `int` | Noise level |
 | `agc_monitor` | `float` | AGC monitor percentage |
@@ -306,8 +355,7 @@ fields instead.
 | `ofs_i`, `mag_i` | `int` | I-channel offset and magnitude (I/Q imbalance) |
 | `ofs_q`, `mag_q` | `int` | Q-channel offset and magnitude (I/Q imbalance) |
 
-Use `gnsshat.RfBand(rf.gnss_band)` for the band; `RfBand(rf.id)` gives a wrong
-result.
+`rf.gnss_band` is the band; `rf.id` is the index of the RF block, not a band.
 
 ### RfBlockSpectrumData
 
@@ -326,12 +374,12 @@ Spectrum of one RF block from UBX-MON-SPAN, in `Navigation.rf_blocks_spectrum`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `gnss_id` | `int` | `GnssId` enum value |
+| `gnss_id` | `GnssId` | GNSS of the satellite |
 | `sv_id` | `int` | Satellite vehicle ID |
 | `cno` | `int` | Carrier-to-noise ratio (dBHz) |
 | `elevation` | `int` | Degrees (-90 to 90) |
 | `azimuth` | `int` | Degrees (0 to 360) |
-| `quality` | `int` | `SvQuality` enum value |
+| `quality` | `SvQuality` | Signal quality |
 | `used_in_fix` | `bool` | Whether satellite is used in fix |
 | `healthy` | `bool` | Satellite health flag |
 
@@ -340,7 +388,7 @@ Spectrum of one RF block from UBX-MON-SPAN, in `Navigation.rf_blocks_spectrum`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `cfg` | `GeofencingCfg` | `.confidence_level`, `.geofences` (list of `Geofence`) |
-| `nav` | `GeofencingNav` | `.status`, `.number_of_geofences`, `.combined_state`, `.geofences` (list of status ints) |
+| `nav` | `GeofencingNav` | `.status` (`GeofencingStatus`), `.number_of_geofences`, `.combined_state` and `.geofences` (`GeofenceStatus`) |
 
 ### TimeMark
 
@@ -349,9 +397,9 @@ Returned by `get_time_mark()` and `wait_and_get_fresh_time_mark()`.
 | Field | Type | Description |
 |-------|------|-------------|
 | `channel` | `int` | Time mark channel |
-| `mode` | `int` | `TimeMarkMode` enum value |
-| `run` | `int` | `TimeMarkRun` enum value |
-| `time_base` | `int` | `TimeMarkTimeBase` enum value |
+| `mode` | `TimeMarkMode` | Single or running time marks |
+| `run` | `TimeMarkRun` | Armed or stopped |
+| `time_base` | `TimeMarkTimeBase` | Time base of the time mark |
 | `new_rising_edge` | `bool` | New rising edge detected |
 | `new_falling_edge` | `bool` | New falling edge detected |
 | `utc_available` | `bool` | UTC available |
@@ -373,7 +421,7 @@ Returned by `get_system_health()`, from UBX-MON-SYS.
 |-------|------|-------------|
 | `valid` | `bool` | `True` once a MON-SYS frame has been received |
 | `msg_version` | `int` | Message version |
-| `boot_type` | `int` | `BootType` enum value — cause of the last receiver start |
+| `boot_type` | `BootType` | Cause of the last receiver start |
 | `cpu_load`, `cpu_load_max` | `int` | Current and peak CPU load (%) |
 | `mem_usage`, `mem_usage_max` | `int` | Current and peak memory usage (%) |
 | `io_usage`, `io_usage_max` | `int` | Current and peak I/O usage (%) |
@@ -396,7 +444,7 @@ Returned by `get_mon_ver()`, from UBX-MON-VER.
 
 The module has its own NTRIP v2.0 implementation; these classes do not need a
 HAT. RTCM3 frames are passed as `list[bytes]`, the same type that
-`rtk_get_*_corrections()` returns and `rtk_apply_corrections()` takes. All
+`RtkBase.get_corrections()` returns and `RtkRover.apply_corrections()` takes. All
 three classes support `with`: leaving the block stops or disconnects and
 destroys the object, after which its methods raise `RuntimeError`. See
 [examples/python](../examples/python) for complete base, rover and server
@@ -443,14 +491,19 @@ with (
     if not hat.start({'rtk': {'mode': gnsshat.RtkMode.ROVER}}):
         raise SystemExit("Failed to start GNSS")
     client.connect()
+    rtk_rover = hat.rtk.rover
     while (nav := hat.wait_and_get_fresh_navigation()) is not None:
         if frames := client.receive():
-            hat.rtk_apply_corrections(frames)
+            rtk_rover.apply_corrections(frames)
 ```
 
 ## Enums
 
 All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
+The enum fields of the navigation data, `TimeMark` and `SystemHealth` hold
+members of these enums, so `nav.pvt.fix_type.name` gives the name and the
+fields still compare equal to plain integers. A value the enum does not know
+comes as a plain `int`.
 
 | Enum | Members |
 |------|---------|
@@ -460,6 +513,7 @@ All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
 | `FixQuality` | `INVALID`, `GPS_FIX_2D_3D`, `DGNSS`, `PPS_FIX`, `FIXED_RTK`, `FLOAT_RTK`, `DEAD_RECKONING` |
 | `FixStatus` | `VOID`, `ACTIVE` |
 | `FixType` | `NO_FIX`, `DEAD_RECKONING_ONLY`, `FIX_2D`, `FIX_3D`, `GNSS_WITH_DEAD_RECKONING`, `TIME_ONLY_FIX` |
+| `CorrectionAge` | `NOT_AVAILABLE`, `UNDER_1_S`, `FROM_1_TO_2_S`, `FROM_2_TO_5_S`, `FROM_5_TO_10_S`, `FROM_10_TO_15_S`, `FROM_15_TO_20_S`, `FROM_20_TO_30_S`, `FROM_30_TO_45_S`, `FROM_45_TO_60_S`, `FROM_60_TO_90_S`, `FROM_90_TO_120_S`, `AT_LEAST_120_S` |
 | `GeofenceStatus` | `UNKNOWN`, `INSIDE`, `OUTSIDE` |
 | `GeofencingStatus` | `NOT_AVAILABLE`, `ACTIVE` |
 | `RfBand` | `UNKNOWN`, `L1`, `L2`, `L3`, `L5`, `L2_OR_L5` |
@@ -467,6 +521,7 @@ All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
 | `AntennaStatus` | `INIT`, `DONT_KNOW`, `OK`, `SHORT`, `OPEN` |
 | `AntennaPower` | `OFF`, `ON`, `DONT_KNOW` |
 | `RtkMode` | `BASE`, `ROVER` |
+| `RtkCorrections` | `FULL`, `TINY` |
 | `BaseMode` | `SURVEY_IN`, `FIXED_POSITION` |
 | `FixedPositionType` | `ECEF`, `LLA` |
 | `GnssId` | `GPS`, `SBAS`, `GALILEO`, `BEIDOU`, `IMES`, `QZSS`, `GLONASS` |
@@ -476,3 +531,4 @@ All enums are `IntEnum` types accessed as `gnsshat.<EnumName>.<MEMBER>`.
 | `TimeMarkTimeBase` | `RECEIVER`, `GNSS`, `UTC` |
 | `BootType` | `UNKNOWN`, `COLD_START`, `WATCHDOG`, `HARDWARE_RESET`, `HARDWARE_BACKUP`, `SOFTWARE_BACKUP`, `SOFTWARE_RESET`, `VIO_FAIL`, `VDD_X_FAIL`, `VDD_RF_FAIL`, `V_CORE_HIGH_FAIL`, `SYSTEM_RESET` |
 | `NtripLogLevel` | `ERROR`, `WARNING`, `INFO`, `DEBUG` |
+| `GpsdProtocol` | `UBX`, `NMEA` |

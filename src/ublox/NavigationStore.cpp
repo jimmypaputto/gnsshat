@@ -11,31 +11,69 @@
 namespace JimmyPaputto
 {
 
-NavigationStore::NavigationStore()
-:   navigation_(),
-    spareSpectrumBlocks_(RfBlockSpectrumData::maxNumberOfRfBlocks)
+namespace
 {
-    // Sized for the largest message, so that the run loop copies into place
-    // even when more satellites or RF blocks show up than ever before.
-    // navigation() copies only the elements, not this capacity.
-    navigation_.satellites.reserve(ubxmsg::UBX_NAV_SAT::maxNumberOfSatellites);
-    navigation_.rfBlocks.reserve(RfBlock::maxNumberOfRfBlocks);
-    navigation_.rfBlocksSpectrumData.reserve(
+
+void reserveCapacity(Navigation& navigation)
+{
+    navigation.satellites.reserve(ubxmsg::UBX_NAV_SAT::maxNumberOfSatellites);
+    navigation.rfBlocks.reserve(RfBlock::maxNumberOfRfBlocks);
+    navigation.rfBlocksSpectrumData.reserve(
         RfBlockSpectrumData::maxNumberOfRfBlocks);
-    for (auto& block : spareSpectrumBlocks_)
+}
+
+std::vector<RfBlockSpectrumData> reservedSpectrumBlocks()
+{
+    std::vector<RfBlockSpectrumData> blocks(
+        RfBlockSpectrumData::maxNumberOfRfBlocks);
+    for (auto& block : blocks)
         block.data.reserve(ubxmsg::UBX_MON_SPAN::spectrumSize);
+    return blocks;
+}
+
+void copySpectra(const std::vector<RfBlockSpectrumData>& from,
+    std::vector<RfBlockSpectrumData>& to,
+    std::vector<RfBlockSpectrumData>& spareBlocks)
+{
+    while (to.size() < from.size() && !spareBlocks.empty())
+    {
+        to.push_back(std::move(spareBlocks.back()));
+        spareBlocks.pop_back();
+    }
+    while (to.size() > from.size())
+    {
+        spareBlocks.push_back(std::move(to.back()));
+        to.pop_back();
+    }
+    to = from;
+}
+
+}  // namespace
+
+NavigationStore::NavigationStore()
+:   epochInProgress_(),
+    spareEpochSpectrumBlocks_(reservedSpectrumBlocks()),
+    navigation_(),
+    sparePublishedSpectrumBlocks_(reservedSpectrumBlocks())
+{
+    reserveCapacity(epochInProgress_);
+    reserveCapacity(navigation_);
 }
 
 void NavigationStore::dop(const DilutionOverPrecision& dop)
 {
-    std::scoped_lock lock(mutex_);
-    navigation_.dop = dop;
+    epochInProgress_.dop = dop;
 }
 
 void NavigationStore::pvt(const PositionVelocityTime& pvt)
 {
-    std::scoped_lock lock(mutex_);
-    navigation_.pvt = pvt;
+    epochInProgress_.pvt = pvt;
+}
+
+void NavigationStore::highPrecisionPosition(
+    const HighPrecisionPosition& highPrecisionPosition)
+{
+    highPrecisionPosition_ = highPrecisionPosition;
 }
 
 void NavigationStore::geofencingCfg(const Geofencing::Cfg& cfg)
@@ -46,36 +84,49 @@ void NavigationStore::geofencingCfg(const Geofencing::Cfg& cfg)
 
 void NavigationStore::geofencingNav(const Geofencing::Nav& nav)
 {
-    std::scoped_lock lock(mutex_);
-    navigation_.geofencing.nav = nav;
+    epochInProgress_.geofencing.nav = nav;
 }
 
 void NavigationStore::rfBlocks(const std::vector<RfBlock>& rfBlocks)
 {
-    std::scoped_lock lock(mutex_);
-    navigation_.rfBlocks = rfBlocks;
+    epochInProgress_.rfBlocks = rfBlocks;
 }
 
 void NavigationStore::rfBlocksSpectrumData(
     const std::vector<RfBlockSpectrumData>& rfBlocksSpectrumData)
 {
-    std::scoped_lock lock(mutex_);
-    auto& blocks = navigation_.rfBlocksSpectrumData;
-
-    // Blocks added by the copy below would allocate their spectra.
-    while (blocks.size() < rfBlocksSpectrumData.size()
-        && !spareSpectrumBlocks_.empty())
-    {
-        blocks.push_back(std::move(spareSpectrumBlocks_.back()));
-        spareSpectrumBlocks_.pop_back();
-    }
-    blocks = rfBlocksSpectrumData;
+    copySpectra(rfBlocksSpectrumData, epochInProgress_.rfBlocksSpectrumData,
+        spareEpochSpectrumBlocks_);
 }
 
 void NavigationStore::satellites(const std::vector<SatelliteInfo>& satellites)
 {
+    epochInProgress_.satellites = satellites;
+}
+
+void NavigationStore::commitEpoch()
+{
     std::scoped_lock lock(mutex_);
-    navigation_.satellites = satellites;
+    navigation_.dop = epochInProgress_.dop;
+    navigation_.pvt = epochInProgress_.pvt;
+    navigation_.geofencing.nav = epochInProgress_.geofencing.nav;
+    navigation_.rfBlocks = epochInProgress_.rfBlocks;
+    copySpectra(epochInProgress_.rfBlocksSpectrumData,
+        navigation_.rfBlocksSpectrumData, sparePublishedSpectrumBlocks_);
+    navigation_.satellites = epochInProgress_.satellites;
+
+    if (!highPrecisionPosition_.has_value())
+        return;
+    const auto& position = highPrecisionPosition_.value();
+    if (position.iTOW != navigation_.pvt.iTOW || position.invalidLlh)
+        return;
+
+    navigation_.pvt.latitude = position.latitude;
+    navigation_.pvt.longitude = position.longitude;
+    navigation_.pvt.altitude = position.altitude;
+    navigation_.pvt.altitudeMSL = position.altitudeMSL;
+    navigation_.pvt.horizontalAccuracy = position.horizontalAccuracy;
+    navigation_.pvt.verticalAccuracy = position.verticalAccuracy;
 }
 
 void NavigationStore::monVer(const std::string& swVersion,

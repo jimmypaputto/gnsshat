@@ -49,8 +49,10 @@ if [ "$USE_PPS" = true ]; then
     
     cat > "${GPSD_CONFIG_FILE}" << 'EOF'
 # Configuration for gpsd with Jimmy Paputto GNSS HAT + PPS
+# -b: read-only; the bridge forwards UBX and the library alone configures
+#     the receiver
 DEVICES="/dev/jimmypaputto/gnss /dev/pps0"
-GPSD_OPTIONS="-n"
+GPSD_OPTIONS="-n -b"
 USBAUTO="false"
 START_DAEMON="true"
 GPSD_SOCKET="/var/run/gpsd.sock"
@@ -58,8 +60,10 @@ EOF
 else
     cat > "${GPSD_CONFIG_FILE}" << 'EOF'
 # Configuration for gpsd with Jimmy Paputto GNSS HAT
+# -b: read-only; the bridge forwards UBX and the library alone configures
+#     the receiver
 DEVICES="/dev/jimmypaputto/gnss"
-GPSD_OPTIONS="-n"
+GPSD_OPTIONS="-n -b"
 USBAUTO="false"
 START_DAEMON="true"
 GPSD_SOCKET="/var/run/gpsd.sock"
@@ -98,7 +102,7 @@ echo "  GPSD config: /etc/default/gpsd"
 echo "  Systemd override: /etc/systemd/system/gpsd.service.d/jimmy-paputto.conf"
 echo ""
 echo "Service dependencies configured:"
-echo "  jpgnss2gpsd-bridge → creates /dev/jimmypaputto/gnss"
+echo "  jpgnss2gpsd-bridge → creates /dev/jimmypaputto/gnss (UBX)"
 if [ "$USE_PPS" = true ]; then
     echo "  gpsd → uses /dev/jimmypaputto/gnss + /dev/pps0"
 else

@@ -16,7 +16,8 @@ enum class EHatEvent : uint8_t
 {
     Navigation,
     TimeMark,
-    Timepulse
+    Timepulse,
+    RtkCorrections
 };
 
 // How IGnssHat::waitForEvent() ended.

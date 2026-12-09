@@ -29,6 +29,11 @@ polarity = "rising"
 # Base station mode: "survey_in" or "fixed"
 mode = "survey_in"
 
+# RTCM3 corrections sent each epoch, always with 1005 (and 1230 with GLONASS):
+#   "full" = MSM7 (1077, 1087, 1097, 1127): high resolution, with Doppler
+#   "tiny" = MSM4 (1074, 1084, 1094, 1124): standard resolution, smaller frames
+corrections = "full"
+
 [base.survey_in]
 min_observation_time_s = 120
 required_accuracy_m = 50.0
