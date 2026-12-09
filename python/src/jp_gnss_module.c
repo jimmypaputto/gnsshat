@@ -3664,11 +3664,25 @@ static PyObject* GnssHat_disable_timepulse(GnssHat* self, PyObject* args)
     Py_RETURN_NONE;
 }
 
-static PyObject* GnssHat_start_forward_for_gpsd(GnssHat* self, PyObject* args)
+static PyObject* GnssHat_start_forward_for_gpsd(GnssHat* self, PyObject* args,
+    PyObject* kwargs)
 {
     CHECK_HAT(self);
+    int protocol = JP_GNSS_GPSD_PROTOCOL_UBX;
+    static char* kwlist[] = {"protocol", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|i", kwlist, &protocol))
+        return NULL;
+    if (protocol != JP_GNSS_GPSD_PROTOCOL_UBX &&
+        protocol != JP_GNSS_GPSD_PROTOCOL_NMEA)
+    {
+        PyErr_Format(PyExc_ValueError,
+            "protocol must be a GpsdProtocol, got %d", protocol);
+        return NULL;
+    }
+
     bool result;
-    HAT_CALL_NOGIL(self, result = jp_gnss_hat_start_forward_for_gpsd(self->hat));
+    HAT_CALL_NOGIL(self, result = jp_gnss_hat_start_forward_for_gpsd(
+        self->hat, (jp_gnss_gpsd_protocol_t)protocol));
     if (!result)
     {
         PyErr_SetString(PyExc_RuntimeError, "Failed to start GPSD forwarding");
@@ -4193,14 +4207,17 @@ static PyMethodDef GnssHat_methods[] = {
     {
         "start_forward_for_gpsd",
         (PyCFunction)GnssHat_start_forward_for_gpsd,
-        METH_NOARGS,
-        "Start forwarding NMEA data to GPSD"
+        METH_VARARGS | METH_KEYWORDS,
+        "start_forward_for_gpsd(protocol=GpsdProtocol.UBX): create the "
+        "virtual serial port for gpsd and start writing to it - the "
+        "receiver's UBX frames on /dev/jimmypaputto/gnss, or NMEA sentences "
+        "on /dev/jimmypaputto/gnss-nmea. Raises RuntimeError on failure"
     },
     {
         "stop_forward_for_gpsd",
         (PyCFunction)GnssHat_stop_forward_for_gpsd,
         METH_NOARGS,
-        "Stop GPSD forwarding"
+        "Stop GPSD forwarding and remove the virtual serial port"
     },
     {
         "join_forward_for_gpsd",
@@ -6334,6 +6351,12 @@ PyMODINIT_FUNC PyInit_gnsshat(void)
         {"WARNING", JP_NTRIP_LOG_WARNING},
         {"INFO",    JP_NTRIP_LOG_INFO},
         {"DEBUG",   JP_NTRIP_LOG_DEBUG}
+    );
+
+    /* ── GpsdProtocol ───────────────────────────────────────────────── */
+    MAKE_ENUM("GpsdProtocol",
+        {"UBX",  JP_GNSS_GPSD_PROTOCOL_UBX},
+        {"NMEA", JP_GNSS_GPSD_PROTOCOL_NMEA}
     );
 
     /* ── BootType (UBX-MON-SYS) ─────────────────────────────────────── */

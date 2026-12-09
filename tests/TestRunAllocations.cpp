@@ -22,6 +22,8 @@
 #include "ublox/Rtcm3Store.hpp"
 #include "ublox/Run.hpp"
 #include "ublox/UbloxConfigRegistry.hpp"
+#include "gpsd/UbxForwarder.hpp"
+#include "gpsd/UbxFrameQueue.hpp"
 #include "ublox/UbxParser.hpp"
 
 
@@ -276,7 +278,9 @@ struct M9NHarness
     Notifier timeMarkNotifier;
     Notifier txReadyNotifier;
     Notifier navigationNotifier;
-    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier};
+    UbxFrameQueue gpsdUbxFramesQueue;
+    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
+        gpsdUbxFramesQueue};
     FakeSpiDriver driver;
     M9NRun run{driver, parser, txReadyNotifier, navigationNotifier};
     std::stop_source stop;
@@ -311,7 +315,9 @@ struct F9PParserHarness
     UbloxConfigRegistry configRegistry{config};
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier};
+    UbxFrameQueue gpsdUbxFramesQueue;
+    UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
+        gpsdUbxFramesQueue};
 };
 
 }  // namespace
@@ -337,6 +343,28 @@ TEST(RunAllocations, M9NDoesNotAllocateFromTheFirstEpoch)
     EXPECT_EQ(navigation.satellites.size(), 40u);
     EXPECT_EQ(navigation.rfBlocks.size(), 1u);
     EXPECT_EQ(navigation.rfBlocksSpectrumData.size(), 1u);
+}
+
+TEST(RunAllocations, M9NHandsGpsdItsFramesWithoutAllocating)
+{
+    M9NHarness hat;
+    hat.gpsdUbxFramesQueue.open(&UbxForwarder::forwards);
+    std::vector<uint8_t> forwarded;
+    std::stop_source stop;
+
+    std::size_t allocations = 0;
+    for (uint8_t second = 1; second <= 20; second++)
+    {
+        allocations += hat.receive(concat({ navPvt(second), navDop(second),
+            navSat(40, second), navGeofence(second), navEoe(second) }));
+        allocations += hat.receive(concat({ monRf(1), monSpan(1) }));
+        ASSERT_TRUE(hat.gpsdUbxFramesQueue.dequeue(forwarded,
+            stop.get_token()));
+    }
+
+    EXPECT_EQ(allocations, 0u);
+    EXPECT_EQ(forwarded, concat({ navPvt(20), navDop(20), navSat(40, 20),
+        navEoe(20) }));
 }
 
 TEST(RunAllocations, M9NMoreSatellitesThanEverDoesNotAllocate)
@@ -376,7 +404,9 @@ TEST(RunAllocations, ParserCarriesFramesAcrossReadsWithoutAllocating)
     UbloxConfigRegistry configRegistry(config);
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxParser parser(configRegistry, navigationStore, timeMarkNotifier);
+    UbxFrameQueue gpsdUbxFramesQueue;
+    UbxParser parser(configRegistry, navigationStore, timeMarkNotifier,
+        gpsdUbxFramesQueue);
     std::vector<uint8_t> buffer(8192);
 
     const auto feed = [&](const std::vector<uint8_t>& stream) {

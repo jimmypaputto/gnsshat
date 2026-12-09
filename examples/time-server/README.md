@@ -18,7 +18,7 @@ Works with all three HATs (L1 GNSS HAT, L1/L5 TIME HAT, L1/L5 RTK HAT). PPS outp
 | jpgnss2gpsd-bridge | Required (or use USB) | Optional | Required (or use USB) |
 | gpsd | **Required** | **Required** | **Required** |
 
-L1 and RTK HATs use SPI - they need the bridge daemon (check GpsdIntegration in examples) to expose NMEA data to gpsd. Alternatively, the L1 and RTK HATs have an exposed USB port - plug a USB cable and the u-blox module appears as `/dev/ttyACM0`, which gpsd can read directly without the bridge (see step 3). The TIME HAT uses UART and can feed gpsd directly, but the bridge still works and simplifies the setup.
+L1 and RTK HATs use SPI - they need the bridge daemon (check GpsdIntegration in examples) to pass the receiver's UBX messages to gpsd. Alternatively, the L1 and RTK HATs have an exposed USB port - plug a USB cable and the u-blox module appears as `/dev/ttyACM0`, which gpsd can read directly without the bridge (see step 3). The TIME HAT uses UART and can feed gpsd directly, but the bridge still works and simplifies the setup.
 
 ```bash
 sudo apt-get update
@@ -120,10 +120,13 @@ If using USB, skip the bridge install above and use `/dev/ttyACM0` instead of `/
 
 ### Option A: Via bridge daemon (L1 HAT, L1/L5 RTK HAT or L1/L5 TIME HAT with bridge)
 
+`-b` keeps gpsd read-only: the bridge forwards UBX, and the library alone
+configures the receiver.
+
 ```bash
 sudo tee /etc/default/gpsd > /dev/null <<EOF
 DEVICES="/dev/jimmypaputto/gnss /dev/pps0"
-GPSD_OPTIONS="-n"
+GPSD_OPTIONS="-n -b"
 USBAUTO="false"
 START_DAEMON="true"
 GPSD_SOCKET="/var/run/gpsd.sock"
@@ -146,6 +149,8 @@ Restart=always
 RestartSec=5
 EOF
 ```
+
+Then go to [Start gpsd](#start-gpsd-common-for-options-a-b-and-c).
 
 ### Option B: Via direct UART access (TIME HAT only)
 
@@ -176,6 +181,7 @@ EOF
 ```
 
 No systemd override needed - gpsd talks to UART directly, skip step 3 entirely.
+Then go to [Start gpsd](#start-gpsd-common-for-options-a-b-and-c).
 
 ### Option C: Via direct USB access (L1 HAT & RTK HAT only)
 
@@ -193,7 +199,7 @@ EOF
 
 No systemd override needed - gpsd reads USB serial directly.
 
-### Start gpsd
+### Start gpsd (common for options A, B and C)
 
 ```bash
 sudo systemctl daemon-reload
@@ -228,10 +234,10 @@ sudo tee /etc/chrony/chrony.conf > /dev/null <<EOF
 # GNSS + PPS time server
 
 # GPS time via shared memory from gpsd
-refclock SHM 0 offset 0.0 delay 0.2 refid NMEA
+refclock SHM 0 offset 0.0 delay 0.2 refid GPS
 
 # PPS — precise edge timing
-refclock PPS /dev/pps0 refid PPS lock NMEA
+refclock PPS /dev/pps0 refid PPS lock GPS
 
 # Fallback internet pools
 pool 0.pool.ntp.org iburst
@@ -265,18 +271,18 @@ Check time sources:
 chronyc sources -v
 ```
 
-Expected — both NMEA and PPS visible, PPS selected (`*`):
+Expected — both GPS and PPS visible, PPS selected (`*`):
 
 ```
 MS Name/IP address         Stratum Poll Reach LastRx Last sample               
 ===============================================================================
-#- NMEA                          0   4   377    20    +52ms[  +52ms] +/-  100ms
+#- GPS                           0   4   377    20    +52ms[  +52ms] +/-  100ms
 #* PPS                           0   4   377    18   +451ns[+1019ns] +/-  181ns
 ^- ntp1.example.com              2   6    77    51   +870us[ +871us] +/-   37ms
 ^- ntp2.example.com              2   6    77    52   -186us[ -186us] +/-   16ms
 ```
 
-`#*` on PPS means it's the selected source. NMEA shows `#-` (not combined) - that's normal, it serves as a coarse time reference for PPS lock. Internet servers (`^-`) are fallback only.
+`#*` on PPS means it's the selected source. GPS shows `#-` (not combined) - that's normal, it serves as a coarse time reference for PPS lock. Internet servers (`^-`) are fallback only.
 
 Check sync status:
 
@@ -425,7 +431,7 @@ dmesg | grep pps
 
 **chrony shows `?` for PPS:**
 ```bash
-# PPS needs NMEA lock first — wait for gpsd to get a fix
+# PPS needs the GPS time first — wait for gpsd to get a fix
 cgps  # wait until fix shows up
 chronyc sources -v  # re-check after fix
 ```
@@ -440,17 +446,17 @@ ls /dev/jimmypaputto/gnss
 
 Work through it from the bottom up - first the bridge, then gpsd.
 
-1. Is the bridge running and actually producing NMEA?
+1. Is the bridge running and actually producing data?
    ```bash
    sudo systemctl status jpgnss2gpsd-bridge
    sudo journalctl -u jpgnss2gpsd-bridge -n 50
 
-   # gpsd/cgps consume the bytes from the virtual port - stop them first,
-   # otherwise `cat` shows nothing even though the bridge works fine
+   # gpsd consumes the bytes from the virtual port - stop it first,
+   # otherwise gpsmon sees nothing even though the bridge works fine
    sudo systemctl stop gpsd.socket gpsd
-   sudo cat /dev/jimmypaputto/gnss   # expect $GNGGA/$GNRMC lines once per second
+   sudo gpsmon /dev/jimmypaputto/gnss   # expect u-blox, the satellite table and NAV-PVT frames
    ```
-   No sentences here means the problem is the HAT, not gpsd — verify SPI is enabled
+   No data here means the problem is the HAT, not gpsd — verify SPI is enabled
    (`dtparam=spi=on` in `/boot/firmware/config.txt`) and run `sudo gnsshat-probe`.
    Remember to `sudo systemctl start gpsd.socket gpsd` afterwards.
 
@@ -470,7 +476,7 @@ Work through it from the bottom up - first the bridge, then gpsd.
 3. Still nothing — run gpsd in the foreground to see why:
    ```bash
    sudo systemctl stop gpsd.socket gpsd
-   sudo gpsd -N -D5 /dev/jimmypaputto/gnss
+   sudo gpsd -N -b -D5 /dev/jimmypaputto/gnss
    ```
    Then in another terminal run `cgps`.
 

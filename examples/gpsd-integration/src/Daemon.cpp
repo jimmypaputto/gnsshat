@@ -5,6 +5,7 @@
 #include <csignal>
 #include <cstdio>
 #include <memory>
+#include <string_view>
 #include <thread>
 
 #include <jimmypaputto/GnssHat.hpp>
@@ -28,11 +29,23 @@ std::thread signalsHandler(JimmyPaputto::IGnssHat& ubxHat)
     });
 }
 
-auto main() -> int
+auto main(int argc, char** argv) -> int
 {
     // Under systemd stdout is a socket -> glibc fully buffers it and the
     // startup lines reach journald only at exit, with misleading timestamps.
     setvbuf(stdout, nullptr, _IOLBF, 0);
+
+    // UBX for gpsd by default; NMEA only for readers that cannot decode UBX.
+    auto protocol = JimmyPaputto::EGpsdProtocol::Ubx;
+    if (argc == 2 && std::string_view(argv[1]) == "--nmea")
+        protocol = JimmyPaputto::EGpsdProtocol::Nmea;
+    else if (argc > 1)
+    {
+        fprintf(stderr, "Usage: %s [--nmea]\n", argv[0]);
+        return 2;
+    }
+    const char* protocolName =
+        protocol == JimmyPaputto::EGpsdProtocol::Ubx ? "UBX" : "NMEA";
 
     std::unique_ptr<JimmyPaputto::IGnssHat> ubxHat(
         JimmyPaputto::IGnssHat::create());
@@ -60,19 +73,18 @@ auto main() -> int
 
     printf("Startup done succesfully\r\n");
 
-    // Start NMEA forwarding for gpsd
     printf("Creating virtual serial port for gpsd...\r\n");
-    if (!ubxHat->startForwardForGpsd())
+    if (!ubxHat->startForwardForGpsd(protocol))
     {
-        printf("Failed to start NMEA forwarding\r\n");
+        printf("Failed to start %s forwarding\r\n", protocolName);
         return 1;
     }
 
-    printf("NMEA forwarding started!\r\n");
+    printf("%s forwarding started!\r\n", protocolName);
     printf("Virtual serial port: %s\r\n", ubxHat->getGpsdDevicePath().c_str());
     printf("To use with gpsd and PPS, run in another terminal:\r\n");
-    printf("\tsudo gpsd -N -D5 %s\r\n", ubxHat->getGpsdDevicePath().c_str());
-    printf("\tsudo gpsd -N -D5 -S 2222 %s /dev/pps0  # With PPS support\r\n",
+    printf("\tsudo gpsd -N -b -D5 %s\r\n", ubxHat->getGpsdDevicePath().c_str());
+    printf("\tsudo gpsd -N -b -D5 -S 2222 %s /dev/pps0  # With PPS support\r\n",
         ubxHat->getGpsdDevicePath().c_str());
     printf("\tcgps  # To view gpsd data\r\n");
     printf("\tgpsmon  # To monitor gpsd and PPS\r\n");

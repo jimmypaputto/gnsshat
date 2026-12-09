@@ -3,9 +3,11 @@
 Two ways to forward GNSS data to gpsd:
 
 1. **`jpgnss2gpsd-bridge`** — standalone systemd daemon, runs in background
-2. **`gpsd-interactive`** — example of embedding NMEA forwarding in your own application
+2. **`gpsd-interactive`** — example of embedding gpsd forwarding in your own application
 
-Both create `/dev/jimmypaputto/gnss` virtual serial port that gpsd reads.
+Both create the virtual serial port `/dev/jimmypaputto/gnss`, which carries the
+receiver's own UBX messages. gpsd decodes them with its native u-blox driver, as
+if the receiver were wired straight to it.
 
 > **Prerequisite:** both binaries link against `libgnsshat`, so the main project must be
 > built **and installed** first (`sudo make install`) - see
@@ -13,21 +15,105 @@ Both create `/dev/jimmypaputto/gnss` virtual serial port that gpsd reads.
 > fails with `Could not find a package configuration file provided by "gnsshat"` and
 > `make` fails with `jimmypaputto/GnssHat.hpp: No such file or directory`.
 
-L1 GNSS HAT and L1/L5 RTK HAT use SPI — gpsd can't read SPI directly. The bridge reads NMEA from the HAT and exposes it as a virtual serial device that gpsd understands.
+L1 GNSS HAT and L1/L5 RTK HAT use SPI — gpsd can't read SPI directly. The library reads the receiver over SPI and passes its UBX messages to a virtual serial device that gpsd understands.
 
 The L1/L5 TIME HAT uses UART (`/dev/ttyAMA0`) so gpsd can talk to it directly. The bridge still works with TIME HAT and simplifies the setup.
 
 > **USB shortcut (L1 HAT & RTK HAT only):** The L1 GNSS HAT and L1/L5 RTK HAT have an exposed USB port connected directly to the u-blox module. Plug a USB cable from the HAT to your Raspberry Pi (or any host) and the module appears as `/dev/ttyACM0` (CDC-ACM serial device). gpsd can read this device directly - no bridge daemon and no library needed. See **Option C** below.
 
+## What gpsd receives
+
+Every navigation epoch, the forwarder writes these UBX messages unchanged, in
+the order the receiver sent them:
+
+| Message | What gpsd takes from it | Output by |
+|---|---|---|
+| UBX-NAV-PVT | Fix mode and status (RTK float/fixed included), position, altitude, speed, track, accuracy estimates, and the UTC time that gpsd passes to chrony/ntpd and uses to number the PPS edges | all HATs |
+| UBX-NAV-EOE | End of the epoch: gpsd reports the epoch (`TPV`, `SKY`) when it arrives | all HATs |
+| UBX-NAV-SAT | Satellites in view and in use (`SKY`) | L1, RTK |
+| UBX-NAV-DOP | GDOP, PDOP, HDOP, VDOP, TDOP | all HATs |
+| UBX-NAV-HPPOSLLH | Position and its accuracy at 0.1 mm resolution | RTK |
+
+NAV-PVT and NAV-EOE are what position and time need; NAV-SAT and NAV-DOP fill
+the sky view. The rest of the receiver's output (MON-RF, MON-SPAN, MON-SYS,
+NAV-GEOFENCE, TIM-TM2) is for the library and gpsd gets none of it.
+
+What gpsd does not get:
+
+- **Firmware version** (UBX-MON-VER): the library polls it once, at startup,
+  so gpsd lists the device as `u-blox` with an empty `subtype`.
+- **Leap seconds** (UBX-NAV-TIMEGPS, UBX-NAV-TIMELS): `TPV` has no
+  `leapseconds`, and gpsd cannot announce an upcoming leap second. Time itself
+  is unaffected - NAV-PVT carries UTC.
+- **ECEF coordinates and per-signal data** (UBX-NAV-POSECEF, -VELECEF, -SIG):
+  `TPV` has no `ecef*` fields and `SKY` no signal IDs.
+
+### Sources
+
+The set follows what gpsd 3.25 (Debian 13 / Raspberry Pi OS trixie) decodes,
+in [drivers/driver_ubx.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/drivers/driver_ubx.c):
+
+- `ubx_msg_nav_pvt()` - sets mode, status, position, speed, track and the
+  accuracy estimates, and, when the `validDate` and `validTime` flags are set,
+  the time with `NTPTIME_IS`, which makes it eligible for NTP and PPS
+- `ubx_parse()` - ends an epoch on the last message before the iTOW changes
+  (`new ender`) and reports it there (`REPORT_IS`); with NAV-EOE in the stream
+  that is NAV-EOE
+- `ubx_msg_nav_sat()`, `ubx_msg_nav_dop()`, `ubx_msg_nav_hpposllh()` - sky
+  view, DOPs, high-precision position
+- `ubx_mode()` - the messages gpsd enables when it configures a u-blox itself:
+  the four above plus NAV-POSECEF, NAV-VELECEF, NAV-SIG, NAV-TIMEGPS and
+  NAV-TIMELS, which the HATs do not output
+- `ubx_write()`, `ubx_event_hook()` - with `-b` gpsd writes nothing
+
+Time and PPS: [gpsd/gpsd.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/gpsd/gpsd.c)
+passes time to NTP after `NTPTIME_IS` and more than `NTP_MIN_FIXES` fixes,
+`report_hook()` in [gpsd/timehint.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/gpsd/timehint.c)
+holds PPS to the same conditions, and
+[gpsd/ppsthread.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/gpsd/ppsthread.c)
+numbers a PPS edge as the second of the last fix plus one. The port:
+in [gpsd/serial.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/gpsd/serial.c)
+`gpsd_serial_open()` opens it read-only with `-b` and keeps the speed set on
+it, and `gpsd_next_hunt_setting()` tries other speeds only while no packet
+syncs. Options: [gpsd(8)](https://gpsd.io/gpsd.html) (`-b`, `-n`).
+
+### gpsd in read-only mode
+
+Run gpsd with `-b`: the library alone configures the receiver, and gpsd would
+otherwise send its own configuration (UBX-CFG-PRT, -MSG, ...) to a receiver it
+believes it owns. The forwarder throws away anything written to the device, so
+without `-b` nothing breaks, but nothing reaches the receiver either.
+
+### The virtual serial port
+
+- Raw 8N1 at 921600 baud. A pseudo-terminal moves data at memory speed
+  whatever its speed setting, so the speed is only what readers see. It is one
+  at which a real UART would carry either stream at 25 Hz with 90 satellites
+  in view: an epoch is then about 1.3 KB of UBX or 2.1 KB of NMEA, 53 KB/s of
+  NMEA where 921600 baud carries 92 KB/s.
+- Data flows only while a reader has the device open. Epochs with no reader
+  are dropped instead of queued, so gpsd starting later never gets a backlog
+  of old epochs, which it would pair with the wrong PPS edges.
+- One reader at a time: whatever gpsd reads, another reader does not get.
+
+### NMEA (not recommended)
+
+`EGpsdProtocol::Nmea` (`jpgnss2gpsd-bridge --nmea`) writes NMEA 4.10 sentences
+(GGA, GSA, GSV, GST, RMC, ZDA) built from the navigation data to
+`/dev/jimmypaputto/gnss-nmea` instead. It exists for readers that cannot
+decode UBX. Every epoch goes out, as with UBX. For gpsd prefer UBX: NMEA
+rounds the position to 0.00001 arc minutes, has no accuracy estimates beyond
+GST, and gpsd has to infer the end of each epoch from changing timestamps.
+
 ## Embedded forwarding (gpsd-interactive)
 
-`gpsd-interactive` (source: [src/GpsdInteractive.cpp](src/GpsdInteractive.cpp)) is an example — adapt the same mechanism in your own code. Your application can forward NMEA to gpsd while doing its own work at the same time. The forwarding runs in a background thread — no collisions with navigation reads.
+`gpsd-interactive` (source: [src/GpsdInteractive.cpp](src/GpsdInteractive.cpp)) is an example — adapt the same mechanism in your own code. Your application can forward to gpsd while doing its own work at the same time. The forwarding runs in a background thread — no collisions with navigation reads.
 
 ```cpp
 std::unique_ptr<IGnssHat> ubxHat(IGnssHat::create());
 ubxHat->start(config);
 
-// Start NMEA forwarding in background
+// Start forwarding UBX in background (EGpsdProtocol::Ubx is the default)
 ubxHat->startForwardForGpsd();
 printf("gpsd device: %s\n", ubxHat->getGpsdDevicePath().c_str());
 
@@ -59,15 +145,27 @@ cmake .. && make -j$(nproc)
 sudo ./gpsd-interactive
 ```
 
-Then in another terminal:
+Then in another terminal, with gpsd installed ([below](#configure-gpsd)) and
+its system service stopped:
 
 ```bash
-sudo cat /dev/jimmypaputto/gnss
+sudo gpsd -N -b /dev/jimmypaputto/gnss &
+cgps
 ```
-You should see NMEA msgs flowing. [Gpsd installation below](#configure-gpsd)
+
+The device carries binary UBX, so `cat` shows nothing readable; `gpsmon
+/dev/jimmypaputto/gnss` decodes it without gpsd. Its u-blox screen shows the
+satellites (NAV-SAT), TOFF, PPS and the raw frames, but leaves the NAV and DOP
+windows empty: gpsmon fills the NAV window only from UBX-NAV-SOL, which u-blox 9
+and 10 receivers no longer have, and never redraws the DOP window
+([monitor_ubx.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/gpsmon/monitor_ubx.c)).
+Position, time and DOPs are in `cgps` and `gpspipe -w`.
 
 Key API calls:
-- `startForwardForGpsd()` — creates virtual serial port, starts NMEA thread
+- `startForwardForGpsd(protocol = EGpsdProtocol::Ubx)` — creates the virtual
+  serial port and starts forwarding to it: UBX on `/dev/jimmypaputto/gnss`, or
+  NMEA on `/dev/jimmypaputto/gnss-nmea`. One protocol at a time; switching
+  needs a stop first
 - `getGpsdDevicePath()` — returns path to virtual device (`/dev/jimmypaputto/gnss`)
 - `stopForwardForGpsd()` — stops forwarding, removes virtual device
 - `shutdown()` — stops all waits and forwarding for good; the daemon calls it
@@ -93,9 +191,10 @@ GNSS HAT (SPI/UART) → jpgnss2gpsd-bridge → /dev/jimmypaputto/gnss → gpsd
 The daemon:
 - Auto-detects HAT type via `/proc/device-tree/hat/product`
 - Starts the GNSS module with 1 Hz measurement rate
-- Creates `/dev/jimmypaputto/gnss` virtual serial port (9600 baud, 8N1)
-- Forwards NMEA sentences (GGA, RMC, GSA, GSV, GST, ZDA) at 1 Hz, with empty
-  position fields until the fix and the time only together with a valid date
+- Creates `/dev/jimmypaputto/gnss` virtual serial port (921600 baud, 8N1)
+- Forwards the UBX messages gpsd needs ([What gpsd receives](#what-gpsd-receives)),
+  every epoch; with `--nmea` it writes NMEA to `/dev/jimmypaputto/gnss-nmea`
+  instead
 - Runs as systemd service, restarts on failure
 
 ## Build
@@ -134,9 +233,9 @@ ls /dev/jimmypaputto/gnss
 sudo systemctl status jpgnss2gpsd-bridge
 
 # Reading the port directly requires gpsd to be stopped - it is a single-reader
-# PTY, so gpsd/cgps would steal the bytes and `cat` would print nothing
+# PTY, so gpsd would steal the bytes. gpsmon decodes the UBX stream itself
 sudo systemctl stop gpsd.socket gpsd
-cat /dev/jimmypaputto/gnss
+sudo gpsmon /dev/jimmypaputto/gnss
 ```
 
 ## Optional: PPS support
@@ -182,7 +281,7 @@ Or manually — without PPS:
 ```bash
 sudo tee /etc/default/gpsd > /dev/null <<EOF
 DEVICES="/dev/jimmypaputto/gnss"
-GPSD_OPTIONS="-n"
+GPSD_OPTIONS="-n -b"
 USBAUTO="false"
 START_DAEMON="true"
 GPSD_SOCKET="/var/run/gpsd.sock"
@@ -194,7 +293,7 @@ With PPS:
 ```bash
 sudo tee /etc/default/gpsd > /dev/null <<EOF
 DEVICES="/dev/jimmypaputto/gnss /dev/pps0"
-GPSD_OPTIONS="-n"
+GPSD_OPTIONS="-n -b"
 USBAUTO="false"
 START_DAEMON="true"
 GPSD_SOCKET="/var/run/gpsd.sock"
@@ -413,21 +512,18 @@ sudo systemctl restart jpgnss2gpsd-bridge
 **gpsd shows no data:**
 ```bash
 # Check bridge output first - stop gpsd, it holds the virtual port open and
-# consumes the NMEA stream, so `cat` would show nothing while it runs
+# consumes the stream, so nothing else would see it while gpsd runs
 sudo systemctl stop gpsd.socket gpsd
-cat /dev/jimmypaputto/gnss
-# If NMEA flows here but cgps is empty — check /etc/default/gpsd device path
+sudo gpsmon /dev/jimmypaputto/gnss
+# If gpsmon shows NAV-PVT/NAV-SAT but cgps is empty — check the device path
+# in /etc/default/gpsd
 ```
 
 **Debug gpsd in foreground:**
 ```bash
 # Stop running instance first, then start manually with debug output
-sudo systemctl stop gpsd
-sudo gpsd -N -D5 /dev/jimmypaputto/gnss
-```
-
-**Manual gpsd test (foreground with debug):**
-```bash
-sudo systemctl stop gpsd
-sudo gpsd -N -D5 /dev/jimmypaputto/gnss
+sudo systemctl stop gpsd.socket gpsd
+sudo gpsd -N -b -D4 /dev/jimmypaputto/gnss
+# Expect "identified as type u-blox" and, every epoch, "UBX: cycle end x0161"
+# (NAV-EOE)
 ```

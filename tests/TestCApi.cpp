@@ -40,7 +40,7 @@ public:
     void hardResetUbloxSom_ColdStart() const override {}
     void softResetUbloxSom_HotStart() override {}
     IRtk* rtk() override { return nullptr; }
-    bool startForwardForGpsd() override { return false; }
+    bool startForwardForGpsd(EGpsdProtocol) override { return false; }
     void stopForwardForGpsd() override {}
     void joinForwardForGpsd() override {}
     std::string getGpsdDevicePath() const override { return {}; }

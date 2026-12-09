@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include "ublox/NmeaTime.hpp"
+#include "gpsd/NmeaTime.hpp"
 
 using namespace JimmyPaputto;
 

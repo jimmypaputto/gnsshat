@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+#include "gpsd/EGpsdProtocol.hpp"
 #include "ublox/GnssConfig.hpp"
 #include "ublox/Navigation.hpp"
 #include "ublox/RTK.hpp"
@@ -49,7 +50,8 @@ public:
 
     virtual IRtk* rtk() = 0;
 
-    virtual bool startForwardForGpsd() = 0;
+    virtual bool startForwardForGpsd(
+        EGpsdProtocol protocol = EGpsdProtocol::Ubx) = 0;
     virtual void stopForwardForGpsd() = 0;
     // Blocks until gpsd forwarding is stopped: by stopForwardForGpsd(), by
     // shutdown(), or by the destruction of this instance.

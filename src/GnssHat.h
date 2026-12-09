@@ -615,6 +615,12 @@ typedef enum
     JP_GNSS_WAIT_STOPPED = 2
 } jp_gnss_wait_result_t;
 
+typedef enum
+{
+    JP_GNSS_GPSD_PROTOCOL_UBX  = 0,
+    JP_GNSS_GPSD_PROTOCOL_NMEA = 1
+} jp_gnss_gpsd_protocol_t;
+
 /* Never returns NULL: an unknown or missing HAT terminates the process. */
 jp_gnss_hat_t* jp_gnss_hat_create(void);
 /* Stops the waits (jp_gnss_hat_wait_and_get_fresh_*, jp_gnss_hat_timepulse)
@@ -642,7 +648,8 @@ bool jp_gnss_hat_get_mon_ver(jp_gnss_hat_t* hat,
     jp_gnss_mon_ver_t* mon_ver);
 bool jp_gnss_hat_enable_timepulse(jp_gnss_hat_t* hat);
 void jp_gnss_hat_disable_timepulse(jp_gnss_hat_t* hat);
-bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat);
+bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat,
+    jp_gnss_gpsd_protocol_t protocol);
 void jp_gnss_hat_stop_forward_for_gpsd(jp_gnss_hat_t* hat);
 /* Blocks until gpsd forwarding is stopped: by
  * jp_gnss_hat_stop_forward_for_gpsd(), jp_gnss_hat_shutdown(), or

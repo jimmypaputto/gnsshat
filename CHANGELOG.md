@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [3.0.0] - 2026-12-07
+## [3.0.0] - 2026-12-09
 
 ### Added
 - Choice of the constellations the receiver uses, in C++
@@ -100,6 +100,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `start()` logged every configuration key that differed from the receiver as
   a value mismatch, which looked like an error on a module's first
   configuration. These lines are gone; a failed verification is still logged
+- **Breaking:** gpsd got only NMEA rebuilt from the navigation data, one epoch
+  per second and rounded. `startForwardForGpsd()` now forwards the receiver's
+  own UBX-NAV-PVT, -EOE, -SAT, -DOP and -HPPOSLLH to `/dev/jimmypaputto/gnss`
+  for gpsd's u-blox driver; run gpsd read-only (`gpsd -b`)
+- **Breaking:** `startForwardForGpsd()` takes the protocol: `EGpsdProtocol`
+  (C `jp_gnss_gpsd_protocol_t`, a new argument of
+  `jp_gnss_hat_start_forward_for_gpsd()`; Python `protocol=GpsdProtocol`).
+  `Ubx` is the default, and `Nmea` writes NMEA to `/dev/jimmypaputto/gnss-nmea`
+- NMEA left out every epoch but the first of each second at measurement rates
+  above 1 Hz. The forwarder now writes every epoch
+- The gpsd ports claimed 9600 baud, too slow for a crowded sky on a real UART
+  even at 1 Hz. They report 921600 baud, enough for NMEA at 25 Hz, which on a
+  pty changes only what readers see
+- `jpgnss2gpsd-bridge` forwards UBX and takes `--nmea` for NMEA, and
+  `configure_gpsd.sh` starts gpsd with `-b`
 
 ### Fixed
 - `navigation()` called while an epoch was arriving could return the new
@@ -136,6 +151,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   length it declared, so the real frames inside it were lost. The search now
   resumes one byte after such a header, and an RTCM 3 header with its reserved
   bits set is not taken for a frame
+- gpsd starting after the forwarder read a backlog of old epochs kept in the
+  pty and could pair them with the wrong PPS edges. The forwarder writes only
+  while a reader has the device open and discards what the reader writes, so
+  gpsd's configuration commands no longer pile up in the pty either
 
 ### Removed
 - `getFullCorrections()` and `getTinyCorrections()`, with their C and Python

@@ -2,287 +2,38 @@
  * Jimmy Paputto 2025
  */
 
-#include "ublox/NmeaForwarder.hpp"
+#include "gpsd/NmeaForwarder.hpp"
 
-#include "common/ThreadingSignals.hpp"
-#include "ublox/NmeaTime.hpp"
+#include "gpsd/NmeaTime.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <map>
-#include <optional>
+#include <span>
 #include <sstream>
-#include <cstring>
-
-#include <grp.h>
+#include <utility>
 
 
 namespace JimmyPaputto
 {
 
-namespace
-{
-
-const char* gnssIdToGsvTalkerId(EGnssId id)
-{
-    switch (id)
-    {
-        case EGnssId::GPS:
-        case EGnssId::SBAS:    return "GP";
-        case EGnssId::GLONASS: return "GL";
-        case EGnssId::Galileo: return "GA";
-        case EGnssId::BeiDou:  return "GB";
-        case EGnssId::QZSS:    return "GQ";
-        default:               return "GP";
-    }
-}
-
-uint8_t gnssIdToNmeaSystemId(EGnssId id)
-{
-    switch (id)
-    {
-        case EGnssId::GPS:
-        case EGnssId::SBAS:    return 1;
-        case EGnssId::GLONASS: return 2;
-        case EGnssId::Galileo: return 3;
-        case EGnssId::BeiDou:  return 4;
-        case EGnssId::QZSS:    return 5;
-        default:               return 1;
-    }
-}
-
-// NMEA 4.10 positioning mode of RMC: N no fix, A autonomous, D differential,
-// F RTK float, R RTK fixed, E dead reckoning.
-char rmcPositionMode(const PositionVelocityTime& pvt)
-{
-    if (pvt.fixStatus != EFixStatus::Active)
-        return 'N';
-
-    switch (pvt.fixQuality)
-    {
-        case EFixQuality::GpsFix2D3D:
-        case EFixQuality::PpsFix:        return 'A';
-        case EFixQuality::DGNSS:         return 'D';
-        case EFixQuality::FloatRtk:      return 'F';
-        case EFixQuality::FixedRTK:      return 'R';
-        case EFixQuality::DeadReckoning: return 'E';
-        default:                         return 'N';
-    }
-}
-
-int satelliteToNmeaPrn(const SatelliteInfo& sat)
-{
-    switch (sat.gnssId)
-    {
-        case EGnssId::GLONASS: return sat.svId + 64;
-        default:               return sat.svId;
-    }
-}
-
-}  // anonymous namespace
-
-NmeaForwarder::NmeaForwarder()
-:   masterFd_(-1),
-    slaveFd_(-1)
+NmeaForwarder::NmeaForwarder(const NavigationStore& navigationStore,
+    Notifier& navigationNotifier, std::string path)
+:   GpsdForwarder(std::move(path)),
+    navigationStore_(navigationStore),
+    navigationNotifier_(navigationNotifier)
 {
 }
 
 NmeaForwarder::~NmeaForwarder()
 {
-    stopForwarding();
-    joinForwarding();
-
-    if (masterFd_ >= 0)
-        close(masterFd_);
-    if (slaveFd_ >= 0)
-        close(slaveFd_);
+    stopAndJoin();
 }
 
-bool NmeaForwarder::createVirtualTty()
-{
-    char slaveName[256];
-    if (openpty(&masterFd_, &slaveFd_, slaveName, nullptr, nullptr) < 0)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] Failed to create PTY: %s\r\n",
-            strerror(errno)
-        );
-        return false;
-    }
-
-    struct termios tty;
-    if (tcgetattr(slaveFd_, &tty) < 0)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] Failed to get terminal attributes: %s\r\n",
-            strerror(errno)
-        );
-        close(masterFd_);
-        close(slaveFd_);
-        return false;
-    }
-
-    cfsetispeed(&tty, B9600);
-    cfsetospeed(&tty, B9600);
-    tty.c_cflag = (tty.c_cflag & ~CSIZE) | CS8;
-    tty.c_iflag &= ~IGNBRK;
-    tty.c_lflag = 0;
-    tty.c_oflag = 0;
-    tty.c_cc[VMIN]  = 0;
-    tty.c_cc[VTIME] = 5;
-    tty.c_iflag &= ~(IXON | IXOFF | IXANY);
-    tty.c_cflag |= (CLOCAL | CREAD);
-    tty.c_cflag &= ~(PARENB | PARODD);
-    tty.c_cflag &= ~CSTOPB;
-    tty.c_cflag &= ~CRTSCTS;
-
-    if (tcsetattr(slaveFd_, TCSANOW, &tty) < 0)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] Failed to set terminal attributes: %s\r\n",
-            strerror(errno)
-        );
-        close(masterFd_);
-        close(slaveFd_);
-        return false;
-    }
-
-    tcgetattr(masterFd_, &tty);
-    cfmakeraw(&tty);
-    if (tcsetattr(masterFd_, TCSANOW, &tty) < 0)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] Failed to set terminal attributes: %s\r\n",
-            strerror(errno)
-        );
-        close(masterFd_);
-        close(slaveFd_);
-        return false;
-    }
-
-    int flags = fcntl(masterFd_, F_GETFL);
-    if (flags >= 0)
-    {
-        fcntl(masterFd_, F_SETFL, flags | O_NONBLOCK);
-    }
-
-    devicePath_ = "/dev/jimmypaputto/gnss";
-    unlink(devicePath_.c_str());
-
-    if (mkdir("/dev/jimmypaputto", 0755) != 0 && errno != EEXIST)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] FATAL: Failed to create "
-                "/dev/jimmypaputto directory: %s\r\n"
-            "[NmeaForwarder] SOLUTION: Run with sudo privileges:\r\n"
-            "[NmeaForwarder]   sudo ./your_program\r\n"
-            "[NmeaForwarder] Or create directory manually:\r\n"
-            "[NmeaForwarder]   sudo mkdir -p /dev/jimmypaputto\r\n"
-            "[NmeaForwarder]   sudo chmod 755 /dev/jimmypaputto\r\n",
-            strerror(errno)
-        );
-        close(masterFd_);
-        close(slaveFd_);
-        return false;
-    }
-    
-    if (symlink(slaveName, devicePath_.c_str()) != 0)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] FATAL: Failed to create symlink %s: %s\r\n"
-            "[NmeaForwarder] SOLUTION: Check permissions and run with sudo\r\n",
-            devicePath_.c_str(),
-            strerror(errno)
-        );
-        close(masterFd_);
-        close(slaveFd_);
-        return false;
-    }
-
-    ptyPath_ = slaveName;
-    const struct group* dialoutGroup = getgrnam("dialout");
-    const bool ownedByDialout = dialoutGroup != nullptr
-        && chown(slaveName, 0, dialoutGroup->gr_gid) == 0;
-    if (ownedByDialout)
-        chmod(slaveName, 0660);
-    else
-        chmod(slaveName, 0600);
-
-    return true;
-}
-
-void NmeaForwarder::startForwarding(const NavigationStore& navigationStore,
-    Notifier& navigationNotifier)
-{
-    if (forwardingThread_.joinable())
-    {
-        if (forwardingThread_.get_stop_token().stop_requested())
-            forwardingThread_.join();
-        else
-        {
-            printf("[NmeaForwarder] Already forwarding\n");
-            return;
-        }
-    }
-
-    if (masterFd_ < 0)
-    {
-        fprintf(
-            stderr,
-            "[NmeaForwarder] FATAL: Virtual TTY not created\r\n"
-        );
-        return;
-    }
-
-    forwardingThread_ = createSignalFreeThread(
-        [this, &navigationStore, &navigationNotifier](std::stop_token stoken) {
-            forwardingThread(navigationStore, navigationNotifier, stoken);
-        }
-    );
-    running_.store(true);
-}
-
-void NmeaForwarder::stopForwarding()
-{
-    forwardingThread_.request_stop();
-    running_.store(false);
-
-    if (devicePath_.empty())
-        return;
-
-    // Every forwarder uses the same device path; leave it alone once a newer
-    // forwarder has pointed it at its own pty.
-    char target[256];
-    const ssize_t length =
-        readlink(devicePath_.c_str(), target, sizeof(target) - 1);
-    if (length > 0 && ptyPath_ == std::string(target, length))
-        unlink(devicePath_.c_str());
-}
-
-void NmeaForwarder::joinForwarding()
-{
-    if (forwardingThread_.joinable())
-        forwardingThread_.join();
-    running_.store(false);
-}
-
-bool NmeaForwarder::isRunning() const
-{
-    return running_.load();
-}
-
-void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
-    Notifier& navigationNotifier, std::stop_token stoken)
+void NmeaForwarder::forward(std::stop_token stoken)
 {
     uint64_t navigationCursor = 0;
-    std::optional<uint32_t> lastSecond;
 
     while (!stoken.stop_requested())
     {
@@ -290,41 +41,18 @@ void NmeaForwarder::forwardingThread(const NavigationStore& navigationStore,
         // free-running timer: a sleep_for() loop drifts against the 1 Hz
         // epoch and eventually hands gpsd a sentence describing the previous
         // second, which pairs it with the wrong PPS edge.
-        if (!navigationNotifier.waitForNewGeneration(navigationCursor, stoken))
+        if (!navigationNotifier_.waitForNewGeneration(navigationCursor, stoken))
             return;
 
-        const auto nav = navigationStore.navigation();
+        const auto nav = navigationStore_.navigation();
+        const std::string combined = generateNmeaGGA(nav)
+            + generateNmeaGSA(nav) + generateNmeaGSV(nav)
+            + generateNmeaGST(nav) + generateNmeaRMC(nav)
+            + generateNmeaZDA(nav);
 
-        // gpsd gets one epoch per second: the first one of each second.
-        const uint32_t second = nav.pvt.iTOW / 1000;
-        if (second == lastSecond)
-            continue;
-        lastSecond = second;
-
-        const std::string gga = generateNmeaGGA(nav);
-        const std::string gsa = generateNmeaGSA(nav);
-        const std::string gsv = generateNmeaGSV(nav);
-        const std::string gst = generateNmeaGST(nav);
-        const std::string rmc = generateNmeaRMC(nav);
-        const std::string zda = generateNmeaZDA(nav);
-
-        const std::string combined = gga + gsa + gsv + gst + rmc + zda;
-
-        if (masterFd_ >= 0)
-        {
-            const ssize_t result = write(
-                masterFd_, combined.c_str(), combined.length()
-            );
-
-            if (result < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
-            {
-                fprintf(
-                    stderr,
-                    "[NmeaForwarder] Write error: %s\r\n",
-                    strerror(errno)
-                );
-            }
-        }
+        port_.write(std::span<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(combined.data()),
+            combined.size()));
     }
 }
 
@@ -595,6 +323,62 @@ std::string NmeaForwarder::generateNmeaGST(const Navigation& navigation)
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";
+}
+
+const char* NmeaForwarder::gnssIdToGsvTalkerId(EGnssId id)
+{
+    switch (id)
+    {
+        case EGnssId::GPS:
+        case EGnssId::SBAS:    return "GP";
+        case EGnssId::GLONASS: return "GL";
+        case EGnssId::Galileo: return "GA";
+        case EGnssId::BeiDou:  return "GB";
+        case EGnssId::QZSS:    return "GQ";
+        default:               return "GP";
+    }
+}
+
+uint8_t NmeaForwarder::gnssIdToNmeaSystemId(EGnssId id)
+{
+    switch (id)
+    {
+        case EGnssId::GPS:
+        case EGnssId::SBAS:    return 1;
+        case EGnssId::GLONASS: return 2;
+        case EGnssId::Galileo: return 3;
+        case EGnssId::BeiDou:  return 4;
+        case EGnssId::QZSS:    return 5;
+        default:               return 1;
+    }
+}
+
+// NMEA 4.10 positioning mode of RMC: N no fix, A autonomous, D differential,
+// F RTK float, R RTK fixed, E dead reckoning.
+char NmeaForwarder::rmcPositionMode(const PositionVelocityTime& pvt)
+{
+    if (pvt.fixStatus != EFixStatus::Active)
+        return 'N';
+
+    switch (pvt.fixQuality)
+    {
+        case EFixQuality::GpsFix2D3D:
+        case EFixQuality::PpsFix:        return 'A';
+        case EFixQuality::DGNSS:         return 'D';
+        case EFixQuality::FloatRtk:      return 'F';
+        case EFixQuality::FixedRTK:      return 'R';
+        case EFixQuality::DeadReckoning: return 'E';
+        default:                         return 'N';
+    }
+}
+
+int NmeaForwarder::satelliteToNmeaPrn(const SatelliteInfo& sat)
+{
+    switch (sat.gnssId)
+    {
+        case EGnssId::GLONASS: return sat.svId + 64;
+        default:               return sat.svId;
+    }
 }
 
 std::string NmeaForwarder::calculateNmeaChecksum(const std::string& sentence)

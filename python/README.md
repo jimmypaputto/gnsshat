@@ -165,10 +165,10 @@ The highest measurement rate depends on the HAT and the constellations, see
 | `enable_timepulse()` | Enable 1PPS output on GPIO 5. Raises `RuntimeError` if the line is taken, e.g. by the kernel PPS driver. |
 | `disable_timepulse()` | Disable 1PPS output. |
 | `timepulse()` | Block until next 1PPS interrupt. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `True`, or `False` when the timepulse is not enabled or the waits are stopped. |
-| `start_forward_for_gpsd()` | Start NMEA forwarding to a virtual TTY for gpsd. |
-| `stop_forward_for_gpsd()` | Stop NMEA forwarding. |
+| `start_forward_for_gpsd(protocol=GpsdProtocol.UBX)` | Create the virtual serial port for gpsd and start forwarding to it: the receiver's UBX messages on `/dev/jimmypaputto/gnss` (run gpsd with `-b`), or with `GpsdProtocol.NMEA` NMEA sentences on `/dev/jimmypaputto/gnss-nmea`. One protocol at a time. Raises `RuntimeError` on failure, `ValueError` for an unknown protocol. |
+| `stop_forward_for_gpsd()` | Stop forwarding and remove the virtual serial port. |
 | `join_forward_for_gpsd()` | Block until forwarding is stopped by `stop_forward_for_gpsd()`, `shutdown()`, or `close()`. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. |
-| `get_gpsd_device_path()` | Get the virtual TTY path (e.g. `/dev/pts/3`). Returns `None` if not active. |
+| `get_gpsd_device_path()` | Get the virtual serial port path (`/dev/jimmypaputto/gnss` or `/dev/jimmypaputto/gnss-nmea`). Returns `None` if not active. |
 | `rtk` | `Rtk` of the L1/L5 GNSS RTK HAT once started, `None` on the other HATs and before `start()`. See [RTK](#rtk). |
 | `get_time_mark()` | Get current time mark data (non-blocking). Returns `TimeMark` or `None`. |
 | `wait_and_get_fresh_time_mark()` | Block until new time mark event arrives. Releases GIL; Ctrl+C raises `KeyboardInterrupt`. Returns `None` when the HAT has no time mark input or the waits are stopped. |
@@ -531,3 +531,4 @@ comes as a plain `int`.
 | `TimeMarkTimeBase` | `RECEIVER`, `GNSS`, `UTC` |
 | `BootType` | `UNKNOWN`, `COLD_START`, `WATCHDOG`, `HARDWARE_RESET`, `HARDWARE_BACKUP`, `SOFTWARE_BACKUP`, `SOFTWARE_RESET`, `VIO_FAIL`, `VDD_X_FAIL`, `VDD_RF_FAIL`, `V_CORE_HIGH_FAIL`, `SYSTEM_RESET` |
 | `NtripLogLevel` | `ERROR`, `WARNING`, `INFO`, `DEBUG` |
+| `GpsdProtocol` | `UBX`, `NMEA` |
