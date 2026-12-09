@@ -150,6 +150,8 @@ RestartSec=5
 EOF
 ```
 
+Then go to [Start gpsd](#start-gpsd-common-for-options-a-b-and-c).
+
 ### Option B: Via direct UART access (TIME HAT only)
 
 The TIME HAT (NEO-F10T) outputs NMEA natively on `/dev/ttyAMA0` at 38400 or 115200 baud. No bridge daemon needed.
@@ -179,6 +181,7 @@ EOF
 ```
 
 No systemd override needed - gpsd talks to UART directly, skip step 3 entirely.
+Then go to [Start gpsd](#start-gpsd-common-for-options-a-b-and-c).
 
 ### Option C: Via direct USB access (L1 HAT & RTK HAT only)
 
@@ -196,7 +199,7 @@ EOF
 
 No systemd override needed - gpsd reads USB serial directly.
 
-### Start gpsd
+### Start gpsd (common for options A, B and C)
 
 ```bash
 sudo systemctl daemon-reload
@@ -451,7 +454,7 @@ Work through it from the bottom up - first the bridge, then gpsd.
    # gpsd consumes the bytes from the virtual port - stop it first,
    # otherwise gpsmon sees nothing even though the bridge works fine
    sudo systemctl stop gpsd.socket gpsd
-   sudo gpsmon /dev/jimmypaputto/gnss   # expect u-blox, satellites and NAV-PVT every epoch
+   sudo gpsmon /dev/jimmypaputto/gnss   # expect u-blox, the satellite table and NAV-PVT frames
    ```
    No data here means the problem is the HAT, not gpsd — verify SPI is enabled
    (`dtparam=spi=on` in `/boot/firmware/config.txt`) and run `sudo gnsshat-probe`.

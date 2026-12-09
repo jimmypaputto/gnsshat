@@ -154,7 +154,12 @@ cgps
 ```
 
 The device carries binary UBX, so `cat` shows nothing readable; `gpsmon
-/dev/jimmypaputto/gnss` decodes it without gpsd.
+/dev/jimmypaputto/gnss` decodes it without gpsd. Its u-blox screen shows the
+satellites (NAV-SAT), TOFF, PPS and the raw frames, but leaves the NAV and DOP
+windows empty: gpsmon fills the NAV window only from UBX-NAV-SOL, which u-blox 9
+and 10 receivers no longer have, and never redraws the DOP window
+([monitor_ubx.c](https://gitlab.com/gpsd/gpsd/-/blob/release-3.25/gpsmon/monitor_ubx.c)).
+Position, time and DOPs are in `cgps` and `gpspipe -w`.
 
 Key API calls:
 - `startForwardForGpsd(protocol = EGpsdProtocol::Ubx)` — creates the virtual
