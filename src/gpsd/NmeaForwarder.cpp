@@ -18,67 +18,6 @@
 namespace JimmyPaputto
 {
 
-namespace
-{
-
-const char* gnssIdToGsvTalkerId(EGnssId id)
-{
-    switch (id)
-    {
-        case EGnssId::GPS:
-        case EGnssId::SBAS:    return "GP";
-        case EGnssId::GLONASS: return "GL";
-        case EGnssId::Galileo: return "GA";
-        case EGnssId::BeiDou:  return "GB";
-        case EGnssId::QZSS:    return "GQ";
-        default:               return "GP";
-    }
-}
-
-uint8_t gnssIdToNmeaSystemId(EGnssId id)
-{
-    switch (id)
-    {
-        case EGnssId::GPS:
-        case EGnssId::SBAS:    return 1;
-        case EGnssId::GLONASS: return 2;
-        case EGnssId::Galileo: return 3;
-        case EGnssId::BeiDou:  return 4;
-        case EGnssId::QZSS:    return 5;
-        default:               return 1;
-    }
-}
-
-// NMEA 4.10 positioning mode of RMC: N no fix, A autonomous, D differential,
-// F RTK float, R RTK fixed, E dead reckoning.
-char rmcPositionMode(const PositionVelocityTime& pvt)
-{
-    if (pvt.fixStatus != EFixStatus::Active)
-        return 'N';
-
-    switch (pvt.fixQuality)
-    {
-        case EFixQuality::GpsFix2D3D:
-        case EFixQuality::PpsFix:        return 'A';
-        case EFixQuality::DGNSS:         return 'D';
-        case EFixQuality::FloatRtk:      return 'F';
-        case EFixQuality::FixedRTK:      return 'R';
-        case EFixQuality::DeadReckoning: return 'E';
-        default:                         return 'N';
-    }
-}
-
-int satelliteToNmeaPrn(const SatelliteInfo& sat)
-{
-    switch (sat.gnssId)
-    {
-        case EGnssId::GLONASS: return sat.svId + 64;
-        default:               return sat.svId;
-    }
-}
-
-}  // anonymous namespace
-
 NmeaForwarder::NmeaForwarder(const NavigationStore& navigationStore,
     Notifier& navigationNotifier, std::string path)
 :   GpsdForwarder(std::move(path)),
@@ -384,6 +323,62 @@ std::string NmeaForwarder::generateNmeaGST(const Navigation& navigation)
 
     const std::string checksum = calculateNmeaChecksum(sentence);
     return "$" + sentence + "*" + checksum + "\r\n";
+}
+
+const char* NmeaForwarder::gnssIdToGsvTalkerId(EGnssId id)
+{
+    switch (id)
+    {
+        case EGnssId::GPS:
+        case EGnssId::SBAS:    return "GP";
+        case EGnssId::GLONASS: return "GL";
+        case EGnssId::Galileo: return "GA";
+        case EGnssId::BeiDou:  return "GB";
+        case EGnssId::QZSS:    return "GQ";
+        default:               return "GP";
+    }
+}
+
+uint8_t NmeaForwarder::gnssIdToNmeaSystemId(EGnssId id)
+{
+    switch (id)
+    {
+        case EGnssId::GPS:
+        case EGnssId::SBAS:    return 1;
+        case EGnssId::GLONASS: return 2;
+        case EGnssId::Galileo: return 3;
+        case EGnssId::BeiDou:  return 4;
+        case EGnssId::QZSS:    return 5;
+        default:               return 1;
+    }
+}
+
+// NMEA 4.10 positioning mode of RMC: N no fix, A autonomous, D differential,
+// F RTK float, R RTK fixed, E dead reckoning.
+char NmeaForwarder::rmcPositionMode(const PositionVelocityTime& pvt)
+{
+    if (pvt.fixStatus != EFixStatus::Active)
+        return 'N';
+
+    switch (pvt.fixQuality)
+    {
+        case EFixQuality::GpsFix2D3D:
+        case EFixQuality::PpsFix:        return 'A';
+        case EFixQuality::DGNSS:         return 'D';
+        case EFixQuality::FloatRtk:      return 'F';
+        case EFixQuality::FixedRTK:      return 'R';
+        case EFixQuality::DeadReckoning: return 'E';
+        default:                         return 'N';
+    }
+}
+
+int NmeaForwarder::satelliteToNmeaPrn(const SatelliteInfo& sat)
+{
+    switch (sat.gnssId)
+    {
+        case EGnssId::GLONASS: return sat.svId + 64;
+        default:               return sat.svId;
+    }
 }
 
 std::string NmeaForwarder::calculateNmeaChecksum(const std::string& sentence)

@@ -32,8 +32,8 @@ public:
     void close();
     bool isOpen() const;
 
-    void push(std::span<const uint8_t> frame);
-    bool waitAndTake(std::vector<uint8_t>& bytes, std::stop_token stoken);
+    void enqueue(std::span<const uint8_t> frame);
+    bool dequeue(std::vector<uint8_t>& bytes, std::stop_token stoken);
 
 private:
     std::atomic<bool> open_{false};

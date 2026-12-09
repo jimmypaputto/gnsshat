@@ -38,7 +38,7 @@ bool UbxFrameQueue::isOpen() const
     return open_.load();
 }
 
-void UbxFrameQueue::push(std::span<const uint8_t> frame)
+void UbxFrameQueue::enqueue(std::span<const uint8_t> frame)
 {
     constexpr std::size_t classOffset = 2;
     constexpr std::size_t idOffset = 3;
@@ -56,7 +56,7 @@ void UbxFrameQueue::push(std::span<const uint8_t> frame)
     cv_.notify_one();
 }
 
-bool UbxFrameQueue::waitAndTake(std::vector<uint8_t>& bytes,
+bool UbxFrameQueue::dequeue(std::vector<uint8_t>& bytes,
     std::stop_token stoken)
 {
     bytes.clear();

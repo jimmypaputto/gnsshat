@@ -54,7 +54,7 @@ bool UbxForwarder::forwards(uint8_t msgClass, uint8_t msgId)
 
 void UbxForwarder::forward(std::stop_token stoken)
 {
-    while (frames_.waitAndTake(batch_, stoken))
+    while (frames_.dequeue(batch_, stoken))
         port_.write(batch_);
 }
 

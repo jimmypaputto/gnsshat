@@ -358,7 +358,7 @@ TEST(RunAllocations, M9NHandsGpsdItsFramesWithoutAllocating)
         allocations += hat.receive(concat({ navPvt(second), navDop(second),
             navSat(40, second), navGeofence(second), navEoe(second) }));
         allocations += hat.receive(concat({ monRf(1), monSpan(1) }));
-        ASSERT_TRUE(hat.gpsdUbxFramesQueue.waitAndTake(forwarded,
+        ASSERT_TRUE(hat.gpsdUbxFramesQueue.dequeue(forwarded,
             stop.get_token()));
     }
 

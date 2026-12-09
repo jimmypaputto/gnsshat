@@ -5,6 +5,7 @@
 #ifndef JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 #define JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 
+#include <cstdint>
 #include <string>
 
 #include "common/Notifier.hpp"
@@ -37,6 +38,10 @@ public:
 private:
     void forward(std::stop_token stoken) override;
 
+    static const char* gnssIdToGsvTalkerId(EGnssId id);
+    static uint8_t gnssIdToNmeaSystemId(EGnssId id);
+    static char rmcPositionMode(const PositionVelocityTime& pvt);
+    static int satelliteToNmeaPrn(const SatelliteInfo& sat);
     static std::string calculateNmeaChecksum(const std::string& sentence);
     static std::string formatPosition(const PositionVelocityTime& pvt);
     static std::string formatLatitude(const double lat);

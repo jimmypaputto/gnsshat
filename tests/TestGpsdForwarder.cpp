@@ -66,7 +66,7 @@ std::vector<uint8_t> concat(std::initializer_list<std::vector<uint8_t>> parts)
 void pushEpoch(UbxFrameQueue& queue)
 {
     for (const auto& frame : { navPvt(), monRf(), navSat(), navEoe() })
-        queue.push(frame);
+        queue.enqueue(frame);
 }
 
 bool acceptsAll(uint8_t, uint8_t)
@@ -175,14 +175,14 @@ TEST(UbxFrameQueue, ClosedQueueTakesNothing)
 {
     UbxFrameQueue queue;
     EXPECT_FALSE(queue.isOpen());
-    queue.push(navPvt());
+    queue.enqueue(navPvt());
 
     queue.open(&acceptsAll);
     EXPECT_TRUE(queue.isOpen());
-    queue.push(navEoe());
+    queue.enqueue(navEoe());
     std::vector<uint8_t> bytes;
     std::stop_source stop;
-    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
+    ASSERT_TRUE(queue.dequeue(bytes, stop.get_token()));
 
     EXPECT_EQ(bytes, navEoe());
 }
@@ -195,7 +195,7 @@ TEST(UbxFrameQueue, TakesTheAcceptedFramesInOrder)
 
     std::vector<uint8_t> bytes;
     std::stop_source stop;
-    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
+    ASSERT_TRUE(queue.dequeue(bytes, stop.get_token()));
 
     EXPECT_EQ(bytes, concat({ navPvt(), navSat(), navEoe() }));
 }
@@ -207,11 +207,11 @@ TEST(UbxFrameQueue, FullQueueDropsWholeFrames)
     const auto frame = navSat();
     const std::size_t fitting = UbxFrameQueue::capacity / frame.size();
     for (std::size_t i = 0; i <= fitting; i++)
-        queue.push(frame);
+        queue.enqueue(frame);
 
     std::vector<uint8_t> bytes;
     std::stop_source stop;
-    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
+    ASSERT_TRUE(queue.dequeue(bytes, stop.get_token()));
 
     EXPECT_EQ(bytes.size(), fitting * frame.size());
 }
@@ -227,13 +227,13 @@ TEST(UbxFrameQueue, CloseEndsTheWaitAndDropsTheFrames)
         std::this_thread::sleep_for(50ms);
         queue.close();
     });
-    EXPECT_FALSE(queue.waitAndTake(bytes, stop.get_token()));
+    EXPECT_FALSE(queue.dequeue(bytes, stop.get_token()));
     closer.join();
 
-    queue.push(navEoe());
+    queue.enqueue(navEoe());
     queue.open(&acceptsAll);
-    queue.push(navPvt());
-    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
+    queue.enqueue(navPvt());
+    ASSERT_TRUE(queue.dequeue(bytes, stop.get_token()));
     EXPECT_EQ(bytes, navPvt());
 }
 
@@ -248,7 +248,7 @@ TEST(UbxFrameQueue, StopEndsTheWait)
         std::this_thread::sleep_for(50ms);
         stop.request_stop();
     });
-    EXPECT_FALSE(queue.waitAndTake(bytes, stop.get_token()));
+    EXPECT_FALSE(queue.dequeue(bytes, stop.get_token()));
     stopper.join();
 }
 

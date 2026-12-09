@@ -21,10 +21,7 @@
 namespace JimmyPaputto
 {
 
-namespace
-{
-
-bool makeRaw8N1(const int fd)
+bool VirtualSerialPort::makeRaw8N1(int fd)
 {
     struct termios tty;
     if (tcgetattr(fd, &tty) < 0)
@@ -36,14 +33,12 @@ bool makeRaw8N1(const int fd)
     tty.c_iflag &= ~(IXON | IXOFF | IXANY);
     tty.c_cc[VMIN] = 1;
     tty.c_cc[VTIME] = 0;
-    static_assert(VirtualSerialPort::baudrate == 921600);
+    static_assert(baudrate == 921600);
     cfsetispeed(&tty, B921600);
     cfsetospeed(&tty, B921600);
 
     return tcsetattr(fd, TCSANOW, &tty) == 0;
 }
-
-}  // anonymous namespace
 
 VirtualSerialPort::~VirtualSerialPort()
 {

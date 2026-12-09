@@ -40,7 +40,7 @@ std::span<const uint8_t> UbxParser::parse(std::span<const uint8_t> buffer)
     {
         const auto frame = *frameIt;
         if (gpsdUbxFramesQueue_.isOpen())
-            gpsdUbxFramesQueue_.push(frame);
+            gpsdUbxFramesQueue_.enqueue(frame);
         const auto eUbxMsg = UbxClassMsgId::translate(
             { frame[2], frame[3] }
         );

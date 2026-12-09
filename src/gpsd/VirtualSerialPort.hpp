@@ -30,6 +30,8 @@ public:
     const std::string& path() const { return path_; }
 
 private:
+    static bool makeRaw8N1(int fd);
+
     bool hasReader() const;
     void discardInput();
     void close();
