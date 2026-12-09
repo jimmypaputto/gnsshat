@@ -9,10 +9,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <initializer_list>
-#include <span>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -20,13 +21,17 @@
 #include <termios.h>
 #include <unistd.h>
 
-#include "ublox/UbxForwarder.hpp"
-#include "ublox/UbxFrameQueue.hpp"
+#include "common/Notifier.hpp"
+#include "gpsd/NmeaForwarder.hpp"
+#include "gpsd/UbxForwarder.hpp"
+#include "gpsd/UbxFrameQueue.hpp"
+#include "gpsd/VirtualSerialPort.hpp"
+#include "ublox/NavigationStore.hpp"
 #include "ublox/UbxParser.hpp"
-#include "ublox/VirtualSerialPort.hpp"
 
 
 using namespace JimmyPaputto;
+using namespace std::chrono_literals;
 
 namespace
 {
@@ -58,19 +63,23 @@ std::vector<uint8_t> concat(std::initializer_list<std::vector<uint8_t>> parts)
     return bytes;
 }
 
+void pushEpoch(UbxFrameQueue& queue)
+{
+    for (const auto& frame : { navPvt(), monRf(), navSat(), navEoe() })
+        queue.push(frame);
+}
+
 bool acceptsAll(uint8_t, uint8_t)
 {
     return true;
 }
 
-// A directory of its own per test, so the device links of parallel test runs
-// never meet.
 class TempDirectory
 {
 public:
     TempDirectory()
     :   path_(std::filesystem::path(testing::TempDir())
-            / ("gnsshat-ubx-" + std::to_string(getpid()) + "-"
+            / ("gnsshat-gpsd-" + std::to_string(getpid()) + "-"
                 + testing::UnitTest::GetInstance()->current_test_info()
                     ->name()))
     {
@@ -82,13 +91,20 @@ public:
         std::filesystem::remove_all(path_);
     }
 
-    std::string device() const { return (path_ / "gnss").string(); }
+    std::string device(const std::string& name = "gnss") const
+    {
+        return (path_ / name).string();
+    }
 
 private:
     std::filesystem::path path_;
 };
 
-// The other end of the virtual serial port, as gpsd opens it.
+bool linkExists(const std::string& path)
+{
+    return std::filesystem::exists(std::filesystem::symlink_status(path));
+}
+
 class Reader
 {
 public:
@@ -106,9 +122,8 @@ public:
     bool isOpen() const { return fd_ >= 0; }
     int fd() const { return fd_; }
 
-    // Reads until `count` bytes came or nothing came for `idle`.
-    std::vector<uint8_t> read(std::size_t count,
-        std::chrono::milliseconds idle = std::chrono::milliseconds(500))
+    std::vector<uint8_t> read(std::size_t count = SIZE_MAX,
+        std::chrono::milliseconds idle = 500ms)
     {
         std::vector<uint8_t> bytes;
         uint8_t buffer[1024];
@@ -123,6 +138,12 @@ public:
             bytes.insert(bytes.end(), buffer, buffer + n);
         }
         return bytes;
+    }
+
+    std::string readText(std::chrono::milliseconds idle = 500ms)
+    {
+        const auto bytes = read(SIZE_MAX, idle);
+        return std::string(bytes.begin(), bytes.end());
     }
 
 private:
@@ -153,27 +174,28 @@ TEST(UbxForwarder, ForwardsWhatGpsdDecodesFromTheHats)
 TEST(UbxFrameQueue, ClosedQueueTakesNothing)
 {
     UbxFrameQueue queue;
+    EXPECT_FALSE(queue.isOpen());
     queue.push(navPvt());
 
-    const auto session = queue.open(&acceptsAll);
+    queue.open(&acceptsAll);
+    EXPECT_TRUE(queue.isOpen());
     queue.push(navEoe());
     std::vector<uint8_t> bytes;
     std::stop_source stop;
-    ASSERT_TRUE(queue.waitAndTake(session, bytes, stop.get_token()));
+    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
 
-    EXPECT_EQ(bytes, navEoe()) << "the frame pushed while closed is gone";
+    EXPECT_EQ(bytes, navEoe());
 }
 
 TEST(UbxFrameQueue, TakesTheAcceptedFramesInOrder)
 {
     UbxFrameQueue queue;
-    const auto session = queue.open(&UbxForwarder::forwards);
-    for (const auto& frame : { navPvt(), monRf(), navSat(), navEoe() })
-        queue.push(frame);
+    queue.open(&UbxForwarder::forwards);
+    pushEpoch(queue);
 
     std::vector<uint8_t> bytes;
     std::stop_source stop;
-    ASSERT_TRUE(queue.waitAndTake(session, bytes, stop.get_token()));
+    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
 
     EXPECT_EQ(bytes, concat({ navPvt(), navSat(), navEoe() }));
 }
@@ -181,7 +203,7 @@ TEST(UbxFrameQueue, TakesTheAcceptedFramesInOrder)
 TEST(UbxFrameQueue, FullQueueDropsWholeFrames)
 {
     UbxFrameQueue queue;
-    const auto session = queue.open(&acceptsAll);
+    queue.open(&acceptsAll);
     const auto frame = navSat();
     const std::size_t fitting = UbxFrameQueue::capacity / frame.size();
     for (std::size_t i = 0; i <= fitting; i++)
@@ -189,43 +211,44 @@ TEST(UbxFrameQueue, FullQueueDropsWholeFrames)
 
     std::vector<uint8_t> bytes;
     std::stop_source stop;
-    ASSERT_TRUE(queue.waitAndTake(session, bytes, stop.get_token()));
+    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
 
     EXPECT_EQ(bytes.size(), fitting * frame.size());
 }
 
-TEST(UbxFrameQueue, ReaderOnItsWayOutCannotCloseItsSuccessor)
+TEST(UbxFrameQueue, CloseEndsTheWaitAndDropsTheFrames)
 {
     UbxFrameQueue queue;
-    const auto first = queue.open(&acceptsAll);
-    const auto second = queue.open(&acceptsAll);
-    queue.close(first);
-    queue.push(navEoe());
-
-    std::vector<uint8_t> bytes;
+    queue.open(&acceptsAll);
     std::stop_source stop;
-    EXPECT_FALSE(queue.waitAndTake(first, bytes, stop.get_token()));
-    ASSERT_TRUE(queue.waitAndTake(second, bytes, stop.get_token()));
-    EXPECT_EQ(bytes, navEoe());
+    std::vector<uint8_t> bytes;
 
-    queue.close(second);
+    std::thread closer([&queue] {
+        std::this_thread::sleep_for(50ms);
+        queue.close();
+    });
+    EXPECT_FALSE(queue.waitAndTake(bytes, stop.get_token()));
+    closer.join();
+
     queue.push(navEoe());
-    EXPECT_FALSE(queue.waitAndTake(second, bytes, stop.get_token()));
-    EXPECT_TRUE(bytes.empty());
+    queue.open(&acceptsAll);
+    queue.push(navPvt());
+    ASSERT_TRUE(queue.waitAndTake(bytes, stop.get_token()));
+    EXPECT_EQ(bytes, navPvt());
 }
 
 TEST(UbxFrameQueue, StopEndsTheWait)
 {
     UbxFrameQueue queue;
-    const auto session = queue.open(&acceptsAll);
+    queue.open(&acceptsAll);
     std::stop_source stop;
     std::vector<uint8_t> bytes;
 
     std::thread stopper([&stop] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(50ms);
         stop.request_stop();
     });
-    EXPECT_FALSE(queue.waitAndTake(session, bytes, stop.get_token()));
+    EXPECT_FALSE(queue.waitAndTake(bytes, stop.get_token()));
     stopper.join();
 }
 
@@ -239,7 +262,7 @@ TEST(VirtualSerialPort, IsRaw8N1AtItsLabelSpeed)
 
     struct termios tty;
     ASSERT_EQ(tcgetattr(reader.fd(), &tty), 0);
-    EXPECT_EQ(cfgetispeed(&tty), static_cast<speed_t>(B460800));
+    EXPECT_EQ(cfgetispeed(&tty), static_cast<speed_t>(B921600));
     EXPECT_EQ(tty.c_cflag & CSIZE, static_cast<tcflag_t>(CS8));
     EXPECT_EQ(tty.c_cflag & (PARENB | CSTOPB | CRTSCTS), 0u);
     EXPECT_EQ(tty.c_lflag & (ICANON | ECHO), 0u);
@@ -251,11 +274,11 @@ TEST(VirtualSerialPort, NothingWrittenWithoutAReaderReachesTheNextOne)
     VirtualSerialPort port;
     ASSERT_TRUE(port.open(directory.device()));
 
-    EXPECT_FALSE(port.write(navPvt())) << "no one has the device open";
+    EXPECT_FALSE(port.write(navPvt()));
 
     Reader reader(directory.device());
     ASSERT_TRUE(reader.isOpen());
-    EXPECT_TRUE(reader.read(1, std::chrono::milliseconds(100)).empty());
+    EXPECT_TRUE(reader.read(1, 100ms).empty());
 
     EXPECT_TRUE(port.write(navEoe()));
     EXPECT_EQ(reader.read(navEoe().size()), navEoe());
@@ -269,15 +292,13 @@ TEST(VirtualSerialPort, WhatTheReaderWritesGoesNowhere)
     Reader reader(directory.device());
     ASSERT_TRUE(reader.isOpen());
 
-    // gpsd without -b sends configuration for the receiver it believes in.
     const auto config = ubxFrame(0x06, 0x8A, 64);
     for (int i = 0; i < 200; i++)
         ASSERT_EQ(::write(reader.fd(), config.data(), config.size()),
             static_cast<ssize_t>(config.size())) << "write " << i;
 
     EXPECT_TRUE(port.write(navPvt()));
-    EXPECT_EQ(reader.read(navPvt().size()), navPvt())
-        << "nothing echoed back";
+    EXPECT_EQ(reader.read(navPvt().size()), navPvt());
 }
 
 TEST(VirtualSerialPort, UnlinkLeavesAPathTakenOverAlone)
@@ -292,8 +313,7 @@ TEST(VirtualSerialPort, UnlinkLeavesAPathTakenOverAlone)
     EXPECT_TRUE(std::filesystem::is_symlink(directory.device()));
 
     newer.unlink();
-    EXPECT_FALSE(std::filesystem::exists(
-        std::filesystem::symlink_status(directory.device())));
+    EXPECT_FALSE(linkExists(directory.device()));
 }
 
 TEST(UbxForwarder, ReaderGetsTheGpsdFramesUnchanged)
@@ -302,31 +322,70 @@ TEST(UbxForwarder, ReaderGetsTheGpsdFramesUnchanged)
     UbxFrameQueue queue;
     UbxForwarder forwarder(queue, directory.device());
     ASSERT_TRUE(forwarder.start());
+    EXPECT_TRUE(queue.isOpen());
     Reader reader(directory.device());
     ASSERT_TRUE(reader.isOpen());
 
-    const auto pushEpoch = [&queue] {
-        for (const auto& frame : { navPvt(), monRf(), navSat(), navEoe() })
-            queue.push(frame);
-    };
-
-    // The forwarder opens the queue on its own thread; frames pushed before
-    // that go nowhere.
-    bool flowing = false;
-    for (int i = 0; i < 100 && !flowing; i++)
-    {
-        pushEpoch();
-        flowing = !reader.read(1, std::chrono::milliseconds(20)).empty();
-    }
-    ASSERT_TRUE(flowing);
-    reader.read(SIZE_MAX, std::chrono::milliseconds(100));
-
-    pushEpoch();
-    EXPECT_EQ(reader.read(SIZE_MAX), concat({ navPvt(), navSat(), navEoe() }));
+    pushEpoch(queue);
+    EXPECT_EQ(reader.read(), concat({ navPvt(), navSat(), navEoe() }));
 
     forwarder.stop();
     forwarder.join();
+    EXPECT_FALSE(queue.isOpen());
     EXPECT_FALSE(forwarder.isRunning());
-    EXPECT_FALSE(std::filesystem::exists(
-        std::filesystem::symlink_status(directory.device())));
+    EXPECT_FALSE(linkExists(directory.device()));
+}
+
+TEST(UbxForwarder, StoppedForwarderLeftBehindKeepsItsSuccessorsQueueOpen)
+{
+    TempDirectory directory;
+    UbxFrameQueue queue;
+    std::optional<UbxForwarder> stopped;
+    stopped.emplace(queue, directory.device("old"));
+    ASSERT_TRUE(stopped->start());
+    stopped->stop();
+
+    UbxForwarder current(queue, directory.device());
+    ASSERT_TRUE(current.start());
+    stopped.reset();
+    ASSERT_TRUE(queue.isOpen());
+
+    Reader reader(directory.device());
+    ASSERT_TRUE(reader.isOpen());
+    pushEpoch(queue);
+    EXPECT_EQ(reader.read(), concat({ navPvt(), navSat(), navEoe() }));
+}
+
+TEST(NmeaForwarder, EveryEpochGoesOut)
+{
+    TempDirectory directory;
+    NavigationStore navigationStore;
+    Notifier navigationNotifier;
+    NmeaForwarder forwarder(navigationStore, navigationNotifier,
+        directory.device("gnss-nmea"));
+    ASSERT_TRUE(forwarder.start());
+    Reader reader(directory.device("gnss-nmea"));
+    ASSERT_TRUE(reader.isOpen());
+
+    PositionVelocityTime pvt{};
+    pvt.utc = { .hh = 12, .mm = 0, .ss = 4, .nano = 0, .valid = true,
+        .fullyResolved = true, .confirmed = true, .accuracy = 20 };
+    pvt.date = { .day = 2, .month = 12, .year = 2026, .valid = true,
+        .confirmed = true };
+
+    const std::pair<int32_t, std::string> epochs[] {
+        { 0, "$GNRMC,120004.00," },
+        { 100'000'000, "$GNRMC,120004.10," },
+        { 200'000'000, "$GNRMC,120004.20," }
+    };
+    for (const auto& [nano, rmc] : epochs)
+    {
+        pvt.utc.nano = nano;
+        pvt.iTOW = 4000 + nano / 1'000'000;
+        navigationStore.pvt(pvt);
+        navigationStore.commitEpoch();
+        navigationNotifier.notify();
+
+        EXPECT_NE(reader.readText(200ms).find(rmc), std::string::npos) << rmc;
+    }
 }

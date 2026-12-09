@@ -22,8 +22,8 @@
 #include "ublox/Rtcm3Store.hpp"
 #include "ublox/Run.hpp"
 #include "ublox/UbloxConfigRegistry.hpp"
-#include "ublox/UbxForwarder.hpp"
-#include "ublox/UbxFrameQueue.hpp"
+#include "gpsd/UbxForwarder.hpp"
+#include "gpsd/UbxFrameQueue.hpp"
 #include "ublox/UbxParser.hpp"
 
 
@@ -278,9 +278,9 @@ struct M9NHarness
     Notifier timeMarkNotifier;
     Notifier txReadyNotifier;
     Notifier navigationNotifier;
-    UbxFrameQueue rawFrames;
+    UbxFrameQueue gpsdUbxFramesQueue;
     UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
-        rawFrames};
+        gpsdUbxFramesQueue};
     FakeSpiDriver driver;
     M9NRun run{driver, parser, txReadyNotifier, navigationNotifier};
     std::stop_source stop;
@@ -315,9 +315,9 @@ struct F9PParserHarness
     UbloxConfigRegistry configRegistry{config};
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxFrameQueue rawFrames;
+    UbxFrameQueue gpsdUbxFramesQueue;
     UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
-        rawFrames};
+        gpsdUbxFramesQueue};
 };
 
 }  // namespace
@@ -345,12 +345,10 @@ TEST(RunAllocations, M9NDoesNotAllocateFromTheFirstEpoch)
     EXPECT_EQ(navigation.rfBlocksSpectrumData.size(), 1u);
 }
 
-// With gpsd forwarding on, the receive thread also copies gpsd's frames into
-// a queue reserved up front.
 TEST(RunAllocations, M9NHandsGpsdItsFramesWithoutAllocating)
 {
     M9NHarness hat;
-    const auto session = hat.rawFrames.open(&UbxForwarder::forwards);
+    hat.gpsdUbxFramesQueue.open(&UbxForwarder::forwards);
     std::vector<uint8_t> forwarded;
     std::stop_source stop;
 
@@ -360,7 +358,7 @@ TEST(RunAllocations, M9NHandsGpsdItsFramesWithoutAllocating)
         allocations += hat.receive(concat({ navPvt(second), navDop(second),
             navSat(40, second), navGeofence(second), navEoe(second) }));
         allocations += hat.receive(concat({ monRf(1), monSpan(1) }));
-        ASSERT_TRUE(hat.rawFrames.waitAndTake(session, forwarded,
+        ASSERT_TRUE(hat.gpsdUbxFramesQueue.waitAndTake(forwarded,
             stop.get_token()));
     }
 
@@ -406,9 +404,9 @@ TEST(RunAllocations, ParserCarriesFramesAcrossReadsWithoutAllocating)
     UbloxConfigRegistry configRegistry(config);
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxFrameQueue rawFrames;
+    UbxFrameQueue gpsdUbxFramesQueue;
     UbxParser parser(configRegistry, navigationStore, timeMarkNotifier,
-        rawFrames);
+        gpsdUbxFramesQueue);
     std::vector<uint8_t> buffer(8192);
 
     const auto feed = [&](const std::vector<uint8_t>& stream) {

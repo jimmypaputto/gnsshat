@@ -17,9 +17,11 @@
 
 #include "common/BlockingCalls.hpp"
 #include "common/ThreadingSignals.hpp"
+#include "gpsd/NmeaForwarder.hpp"
+#include "gpsd/UbxForwarder.hpp"
+#include "gpsd/UbxFrameQueue.hpp"
 #include "ublox/GnssConfig.hpp"
 #include "ublox/NavigationStore.hpp"
-#include "ublox/NmeaForwarder.hpp"
 #include "ublox/RtkFactory.hpp"
 #include "ublox/Run.hpp"
 #include "ublox/SpiDriver.hpp"
@@ -27,8 +29,6 @@
 #include "ublox/TxReady.hpp"
 #include "ublox/UartDriver.hpp"
 #include "ublox/Ublox.hpp"
-#include "ublox/UbxForwarder.hpp"
-#include "ublox/UbxFrameQueue.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 
 
@@ -139,8 +139,7 @@ protected:
 
     std::unique_ptr<ICommDriver> commDriver_;
     NavigationStore navigationStore_;
-    // Before the parser and the gpsd forwarder, which both use it.
-    UbxFrameQueue ubxFrames_;
+    UbxFrameQueue gpsdUbxFramesQueue_;
     std::unique_ptr<IUbloxConfigRegistry> configRegistry_;
     std::unique_ptr<UbxParser> ubxParser_;
     std::unique_ptr<IRunStrategy> runStrategy_;
@@ -486,7 +485,7 @@ bool GnssHat::start(const GnssConfig& config)
     }
     configRegistry_ = std::make_unique<UbloxConfigRegistry>(config_);
     ubxParser_ = std::make_unique<UbxParser>(
-        *configRegistry_, navigationStore_, timeMarkNotifier_, ubxFrames_
+        *configRegistry_, navigationStore_, timeMarkNotifier_, gpsdUbxFramesQueue_
     );
     startupStrategy_ = std::make_unique<StartupStrategy>(
         *commDriver_, *configRegistry_, *ubxParser_
@@ -693,7 +692,7 @@ bool GnssHat::startForwardForGpsd(EGpsdProtocol protocol)
     switch (protocol)
     {
         case EGpsdProtocol::Ubx:
-            forwarder = std::make_shared<UbxForwarder>(ubxFrames_);
+            forwarder = std::make_shared<UbxForwarder>(gpsdUbxFramesQueue_);
             break;
         case EGpsdProtocol::Nmea:
             forwarder = std::make_shared<NmeaForwarder>(

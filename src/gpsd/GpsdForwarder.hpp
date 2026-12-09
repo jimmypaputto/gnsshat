@@ -10,16 +10,13 @@
 #include <string>
 #include <thread>
 
-#include "EGpsdProtocol.hpp"
-#include "ublox/VirtualSerialPort.hpp"
+#include "gpsd/EGpsdProtocol.hpp"
+#include "gpsd/VirtualSerialPort.hpp"
 
 
 namespace JimmyPaputto
 {
 
-// Feeds a virtual serial port from a background thread. Subclasses supply
-// the thread body and must call stopAndJoin() first in their destructors,
-// while the members that body uses are still alive.
 class GpsdForwarder
 {
 public:
@@ -29,12 +26,8 @@ public:
 
     virtual EGpsdProtocol protocol() const = 0;
 
-    // Creates the device and starts forwarding to it. Once only.
-    bool start();
-    // Stops forwarding and removes the device.
-    void stop();
-    // Blocks until forwarding is stopped. One joiner at a time; stop() and
-    // isRunning() may run alongside it.
+    virtual bool start();
+    virtual void stop();
     void join();
 
     bool isRunning() const;
@@ -43,7 +36,6 @@ public:
 protected:
     explicit GpsdForwarder(std::string devicePath);
 
-    // Writes to port_ until `stoken` is stopped.
     virtual void forward(std::stop_token stoken) = 0;
     void stopAndJoin();
 

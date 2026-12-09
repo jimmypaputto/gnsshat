@@ -159,9 +159,9 @@ struct StartupHarness
     UbloxConfigRegistry configRegistry{config};
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxFrameQueue rawFrames;
+    UbxFrameQueue gpsdUbxFramesQueue;
     UbxParser parser{configRegistry, navigationStore, timeMarkNotifier,
-        rawFrames};
+        gpsdUbxFramesQueue};
     FakeReceiver receiver;
     TestableStartup startup{receiver, configRegistry, parser};
 };
@@ -190,7 +190,8 @@ class M9NStartupRun
 public:
     explicit M9NStartupRun(const GnssConfig& config)
     :   configRegistry(config),
-        parser(configRegistry, navigationStore, timeMarkNotifier, rawFrames),
+        parser(configRegistry, navigationStore, timeMarkNotifier,
+            gpsdUbxFramesQueue),
         startup(receiver, configRegistry, parser)
     {
         result = startup.execute();
@@ -199,7 +200,7 @@ public:
     UbloxConfigRegistry configRegistry;
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxFrameQueue rawFrames;
+    UbxFrameQueue gpsdUbxFramesQueue;
     UbxParser parser;
     FakeReceiver receiver;
     M9NStartup startup;
@@ -212,7 +213,8 @@ class F9PStartupRun
 public:
     explicit F9PStartupRun(const GnssConfig& config)
     :   configRegistry(config),
-        parser(configRegistry, navigationStore, timeMarkNotifier, rawFrames),
+        parser(configRegistry, navigationStore, timeMarkNotifier,
+            gpsdUbxFramesQueue),
         startup(receiver, configRegistry, parser)
     {
         result = startup.execute();
@@ -221,7 +223,7 @@ public:
     UbloxConfigRegistry configRegistry;
     NavigationStore navigationStore;
     Notifier timeMarkNotifier;
-    UbxFrameQueue rawFrames;
+    UbxFrameQueue gpsdUbxFramesQueue;
     UbxParser parser;
     FakeReceiver receiver;
     F9PStartup startup;
@@ -304,8 +306,8 @@ TEST(StartupConstellations, TheF10TDoesNotTouchGlonass)
     UbloxConfigRegistry configRegistry { config };
     NavigationStore store;
     Notifier timeMark;
-    UbxFrameQueue rawFrames;
-    UbxParser parser { configRegistry, store, timeMark, rawFrames };
+    UbxFrameQueue gpsdUbxFramesQueue;
+    UbxParser parser { configRegistry, store, timeMark, gpsdUbxFramesQueue };
     FakeReceiver receiver;
     PreparedF10TStartup startup { receiver, configRegistry, parser };
 

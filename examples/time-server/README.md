@@ -451,7 +451,7 @@ Work through it from the bottom up - first the bridge, then gpsd.
    # gpsd consumes the bytes from the virtual port - stop it first,
    # otherwise gpsmon sees nothing even though the bridge works fine
    sudo systemctl stop gpsd.socket gpsd
-   sudo gpsmon /dev/jimmypaputto/gnss   # expect u-blox, satellites and NAV-PVT once per second
+   sudo gpsmon /dev/jimmypaputto/gnss   # expect u-blox, satellites and NAV-PVT every epoch
    ```
    No data here means the problem is the HAT, not gpsd — verify SPI is enabled
    (`dtparam=spi=on` in `/boot/firmware/config.txt`) and run `sudo gnsshat-probe`.

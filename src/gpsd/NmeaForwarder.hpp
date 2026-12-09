@@ -5,27 +5,24 @@
 #ifndef JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 #define JIMMY_PAPUTTO_NMEA_FORWARDER_HPP_
 
-#include <cstdint>
 #include <string>
 
-#include "Navigation.hpp"
-#include "NavigationStore.hpp"
 #include "common/Notifier.hpp"
-#include "ublox/GpsdForwarder.hpp"
+#include "gpsd/GpsdForwarder.hpp"
+#include "ublox/Navigation.hpp"
+#include "ublox/NavigationStore.hpp"
 
 
 namespace JimmyPaputto
 {
 
-// Builds NMEA sentences from the navigation data and writes the first epoch
-// of every second to /dev/jimmypaputto/gnss-nmea.
 class NmeaForwarder final : public GpsdForwarder
 {
 public:
     static constexpr const char* devicePath = "/dev/jimmypaputto/gnss-nmea";
 
     NmeaForwarder(const NavigationStore& navigationStore,
-        Notifier& navigationNotifier);
+        Notifier& navigationNotifier, std::string path = devicePath);
     ~NmeaForwarder() override;
 
     EGpsdProtocol protocol() const override { return EGpsdProtocol::Nmea; }

@@ -126,12 +126,15 @@ set(LIB_SOURCES
     src/common/GpioInterruptLine.cpp
     src/common/JPGuard.cpp
     src/common/Utils.cpp
+    src/gpsd/GpsdForwarder.cpp
+    src/gpsd/NmeaForwarder.cpp
+    src/gpsd/UbxForwarder.cpp
+    src/gpsd/UbxFrameQueue.cpp
+    src/gpsd/VirtualSerialPort.cpp
     src/ublox/ubxmsg/IUbxMsg.cpp
     src/ublox/BaseConfig.cpp
     src/ublox/GnssConfig.cpp
-    src/ublox/GpsdForwarder.cpp
     src/ublox/NavigationStore.cpp
-    src/ublox/NmeaForwarder.cpp
     src/ublox/Rtcm3Parser.cpp
     src/ublox/Rtcm3Store.cpp
     src/ublox/RTK.cpp
@@ -143,10 +146,7 @@ set(LIB_SOURCES
     src/ublox/UbloxConfigRegistry.cpp
     src/ublox/UbxCallbacks.cpp
     src/ublox/UbxFactory.cpp
-    src/ublox/UbxForwarder.cpp
-    src/ublox/UbxFrameQueue.cpp
     src/ublox/UbxParser.cpp
-    src/ublox/VirtualSerialPort.cpp
     src/GnssHat.cpp
     src/GnssHat_C.cpp
 )
@@ -361,12 +361,18 @@ install(
 install(
     FILES
         src/GnssHat.hpp
-        src/EGpsdProtocol.hpp
         src/EHatEvents.hpp
         src/GnssHat.h
         src/Version.hpp
     DESTINATION
         ${CMAKE_INSTALL_INCLUDEDIR}/jimmypaputto
+)
+
+install(
+    FILES
+        src/gpsd/EGpsdProtocol.hpp
+    DESTINATION
+        ${CMAKE_INSTALL_INCLUDEDIR}/jimmypaputto/gpsd
 )
 
 install(

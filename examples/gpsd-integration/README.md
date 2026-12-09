@@ -86,9 +86,11 @@ without `-b` nothing breaks, but nothing reaches the receiver either.
 
 ### The virtual serial port
 
-- Raw 8N1 at 460800 baud. A pseudo-terminal moves data at memory speed
-  whatever its speed setting, so the speed is only what readers see; it is one
-  at which a real UART would carry the stream at 25 Hz with a crowded sky.
+- Raw 8N1 at 921600 baud. A pseudo-terminal moves data at memory speed
+  whatever its speed setting, so the speed is only what readers see. It is one
+  at which a real UART would carry either stream at 25 Hz with 90 satellites
+  in view: an epoch is then about 1.3 KB of UBX or 2.1 KB of NMEA, 53 KB/s of
+  NMEA where 921600 baud carries 92 KB/s.
 - Data flows only while a reader has the device open. Epochs with no reader
   are dropped instead of queued, so gpsd starting later never gets a backlog
   of old epochs, which it would pair with the wrong PPS edges.
@@ -99,9 +101,9 @@ without `-b` nothing breaks, but nothing reaches the receiver either.
 `EGpsdProtocol::Nmea` (`jpgnss2gpsd-bridge --nmea`) writes NMEA 4.10 sentences
 (GGA, GSA, GSV, GST, RMC, ZDA) built from the navigation data to
 `/dev/jimmypaputto/gnss-nmea` instead. It exists for readers that cannot
-decode UBX. For gpsd prefer UBX: NMEA carries one epoch per second, rounds the
-position to 0.00001 arc minutes, has no accuracy estimates beyond GST, and
-gpsd has to infer the end of each epoch from changing timestamps.
+decode UBX. Every epoch goes out, as with UBX. For gpsd prefer UBX: NMEA
+rounds the position to 0.00001 arc minutes, has no accuracy estimates beyond
+GST, and gpsd has to infer the end of each epoch from changing timestamps.
 
 ## Embedded forwarding (gpsd-interactive)
 
@@ -184,7 +186,7 @@ GNSS HAT (SPI/UART) → jpgnss2gpsd-bridge → /dev/jimmypaputto/gnss → gpsd
 The daemon:
 - Auto-detects HAT type via `/proc/device-tree/hat/product`
 - Starts the GNSS module with 1 Hz measurement rate
-- Creates `/dev/jimmypaputto/gnss` virtual serial port (460800 baud, 8N1)
+- Creates `/dev/jimmypaputto/gnss` virtual serial port (921600 baud, 8N1)
 - Forwards the UBX messages gpsd needs ([What gpsd receives](#what-gpsd-receives)),
   every epoch; with `--nmea` it writes NMEA to `/dev/jimmypaputto/gnss-nmea`
   instead

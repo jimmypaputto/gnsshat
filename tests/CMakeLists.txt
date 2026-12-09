@@ -27,7 +27,7 @@ add_executable(GnssHatTests
     TestTimepulse.cpp
     TestUartDriver.cpp
     TestNmeaForwarder.cpp
-    TestUbxForwarder.cpp
+    TestGpsdForwarder.cpp
 )
 set_target_properties(GnssHatTests PROPERTIES OUTPUT_NAME gnsshat-tests)
 

@@ -48,7 +48,7 @@ Reads raw NMEA sentences from a serial port. Useful when the module is exposed a
 python3 app.py external_tty
 ```
 
-Default port: `/dev/jimmypaputto/gnss-nmea` @ 460800 baud (configurable via `SERIAL_PORT` / `BAUD_RATE` constants in `app.py`), the NMEA device of `jpgnss2gpsd-bridge --nmea` from [gpsd-integration](../gpsd-integration/README.md). The bridge's default device, `/dev/jimmypaputto/gnss`, carries UBX, which this mode does not read.
+Default port: `/dev/jimmypaputto/gnss-nmea` @ 921600 baud (configurable via `SERIAL_PORT` / `BAUD_RATE` constants in `app.py`), the NMEA device of `jpgnss2gpsd-bridge --nmea` from [gpsd-integration](../gpsd-integration/README.md). The bridge's default device, `/dev/jimmypaputto/gnss`, carries UBX, which this mode does not read.
 
 ### ROS 2 Mode
 

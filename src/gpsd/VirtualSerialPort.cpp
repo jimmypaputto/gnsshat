@@ -2,7 +2,7 @@
  * Jimmy Paputto 2026
  */
 
-#include "ublox/VirtualSerialPort.hpp"
+#include "gpsd/VirtualSerialPort.hpp"
 
 #include <cerrno>
 #include <cstdio>
@@ -24,14 +24,6 @@ namespace JimmyPaputto
 namespace
 {
 
-// How long write() waits for a slow reader to make room before it gives up
-// on the rest of the bytes.
-constexpr int writeTimeoutMs = 100;
-
-// Bounds the bytes discardInput() reads per write(), so a reader that writes
-// nonstop cannot keep the forwarder from writing.
-constexpr int maxDiscardReads = 16;
-
 bool makeRaw8N1(const int fd)
 {
     struct termios tty;
@@ -42,13 +34,11 @@ bool makeRaw8N1(const int fd)
     tty.c_cflag &= ~(PARENB | PARODD | CSTOPB | CRTSCTS);
     tty.c_cflag |= CS8 | CLOCAL | CREAD;
     tty.c_iflag &= ~(IXON | IXOFF | IXANY);
-    // A blocking read() waits for data instead of returning 0, which a
-    // reader such as cat takes for the end of the stream.
     tty.c_cc[VMIN] = 1;
     tty.c_cc[VTIME] = 0;
-    static_assert(VirtualSerialPort::baudrate == 460800);
-    cfsetispeed(&tty, B460800);
-    cfsetospeed(&tty, B460800);
+    static_assert(VirtualSerialPort::baudrate == 921600);
+    cfsetispeed(&tty, B921600);
+    cfsetospeed(&tty, B921600);
 
     return tcsetattr(fd, TCSANOW, &tty) == 0;
 }
@@ -73,9 +63,6 @@ bool VirtualSerialPort::open(const std::string& path)
         return false;
     }
 
-    // The termios of the reader's side outlive this descriptor, which is
-    // closed: while the forwarder held it, the master could not tell whether
-    // anyone else has the device open.
     const bool configured = makeRaw8N1(slaveFd) && makeRaw8N1(masterFd_);
     ::close(slaveFd);
     if (!configured)
@@ -147,8 +134,6 @@ void VirtualSerialPort::unlink()
     if (path_.empty())
         return;
 
-    // Every port of one protocol uses the same path; leave it alone once a
-    // newer port has pointed it at its own pty.
     char target[256];
     const ssize_t length =
         readlink(path_.c_str(), target, sizeof(target) - 1);
@@ -158,6 +143,8 @@ void VirtualSerialPort::unlink()
 
 bool VirtualSerialPort::write(std::span<const uint8_t> bytes)
 {
+    constexpr int writeTimeoutMs = 100;
+
     if (masterFd_ < 0)
         return false;
 
@@ -193,16 +180,14 @@ bool VirtualSerialPort::write(std::span<const uint8_t> bytes)
 
 bool VirtualSerialPort::hasReader() const
 {
-    // The master reports a hangup while no one has the other side open.
     struct pollfd pfd { .fd = masterFd_, .events = 0, .revents = 0 };
     return poll(&pfd, 1, 0) >= 0 && !(pfd.revents & POLLHUP);
 }
 
 void VirtualSerialPort::discardInput()
 {
-    // Whatever the reader sends, e.g. gpsd configuring what it takes for a
-    // receiver, must not pile up in the pty: once full, it blocks the reader.
-    // The library alone configures the receiver, so it goes nowhere.
+    constexpr int maxDiscardReads = 16;
+
     uint8_t scratch[256];
     for (int i = 0; i < maxDiscardReads; i++)
     {

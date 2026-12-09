@@ -6,7 +6,6 @@
 #define GNSS_HAT_HPP_
 
 #include "Version.hpp"
-#include "EGpsdProtocol.hpp"
 #include "EHatEvents.hpp"
 
 #include <chrono>
@@ -15,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+#include "gpsd/EGpsdProtocol.hpp"
 #include "ublox/GnssConfig.hpp"
 #include "ublox/Navigation.hpp"
 #include "ublox/RTK.hpp"
@@ -50,13 +50,8 @@ public:
 
     virtual IRtk* rtk() = 0;
 
-    // Creates the virtual serial port for gpsd and starts writing to it: the
-    // receiver's UBX frames on /dev/jimmypaputto/gnss, or NMEA sentences on
-    // /dev/jimmypaputto/gnss-nmea. One protocol at a time per instance; the
-    // device carries data only while a reader has it open. Needs root.
     virtual bool startForwardForGpsd(
         EGpsdProtocol protocol = EGpsdProtocol::Ubx) = 0;
-    // Stops forwarding and removes the device.
     virtual void stopForwardForGpsd() = 0;
     // Blocks until gpsd forwarding is stopped: by stopForwardForGpsd(), by
     // shutdown(), or by the destruction of this instance.

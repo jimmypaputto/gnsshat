@@ -267,7 +267,7 @@ logging.getLogger().addFilter(_WerkzeugWsRaceFilter())
 # Serial port configuration (external_tty mode): the NMEA device of
 # jpgnss2gpsd-bridge --nmea
 SERIAL_PORT = '/dev/jimmypaputto/gnss-nmea'
-BAUD_RATE = 460800
+BAUD_RATE = 921600
 
 # Operating mode: 'native' or 'external_tty'
 RUN_MODE = 'native'

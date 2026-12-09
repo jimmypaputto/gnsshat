@@ -2,17 +2,17 @@
  * Jimmy Paputto 2025
  */
 
-#include "ublox/NmeaForwarder.hpp"
+#include "gpsd/NmeaForwarder.hpp"
 
-#include "ublox/NmeaTime.hpp"
+#include "gpsd/NmeaTime.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <map>
-#include <optional>
 #include <span>
 #include <sstream>
+#include <utility>
 
 
 namespace JimmyPaputto
@@ -80,8 +80,8 @@ int satelliteToNmeaPrn(const SatelliteInfo& sat)
 }  // anonymous namespace
 
 NmeaForwarder::NmeaForwarder(const NavigationStore& navigationStore,
-    Notifier& navigationNotifier)
-:   GpsdForwarder(devicePath),
+    Notifier& navigationNotifier, std::string path)
+:   GpsdForwarder(std::move(path)),
     navigationStore_(navigationStore),
     navigationNotifier_(navigationNotifier)
 {
@@ -95,7 +95,6 @@ NmeaForwarder::~NmeaForwarder()
 void NmeaForwarder::forward(std::stop_token stoken)
 {
     uint64_t navigationCursor = 0;
-    std::optional<uint32_t> lastSecond;
 
     while (!stoken.stop_requested())
     {
@@ -107,13 +106,6 @@ void NmeaForwarder::forward(std::stop_token stoken)
             return;
 
         const auto nav = navigationStore_.navigation();
-
-        // gpsd gets one epoch per second: the first one of each second.
-        const uint32_t second = nav.pvt.iTOW / 1000;
-        if (second == lastSecond)
-            continue;
-        lastSecond = second;
-
         const std::string combined = generateNmeaGGA(nav)
             + generateNmeaGSA(nav) + generateNmeaGSV(nav)
             + generateNmeaGST(nav) + generateNmeaRMC(nav)

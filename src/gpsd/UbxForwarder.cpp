@@ -2,7 +2,7 @@
  * Jimmy Paputto 2026
  */
 
-#include "ublox/UbxForwarder.hpp"
+#include "gpsd/UbxForwarder.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -22,7 +22,25 @@ UbxForwarder::UbxForwarder(UbxFrameQueue& frames, std::string path)
 
 UbxForwarder::~UbxForwarder()
 {
+    // Not stop(): a forwarder started after this one may have reopened the
+    // queue.
     stopAndJoin();
+}
+
+bool UbxForwarder::start()
+{
+    frames_.open(&UbxForwarder::forwards);
+    if (GpsdForwarder::start())
+        return true;
+
+    frames_.close();
+    return false;
+}
+
+void UbxForwarder::stop()
+{
+    GpsdForwarder::stop();
+    frames_.close();
 }
 
 bool UbxForwarder::forwards(uint8_t msgClass, uint8_t msgId)
@@ -36,12 +54,8 @@ bool UbxForwarder::forwards(uint8_t msgClass, uint8_t msgId)
 
 void UbxForwarder::forward(std::stop_token stoken)
 {
-    // Frames received while no one reads the device are dropped by the port,
-    // so a reader never starts with a backlog of old epochs.
-    const auto session = frames_.open(&UbxForwarder::forwards);
-    while (frames_.waitAndTake(session, batch_, stoken))
+    while (frames_.waitAndTake(batch_, stoken))
         port_.write(batch_);
-    frames_.close(session);
 }
 
 }  // JimmyPaputto

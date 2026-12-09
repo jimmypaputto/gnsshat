@@ -25,10 +25,10 @@ namespace JimmyPaputto
 
 UbxParser::UbxParser(IUbloxConfigRegistry& configRegistry,
     NavigationStore& navigationStore, Notifier& timeMarkNotifier,
-    UbxFrameQueue& rawFrames)
+    UbxFrameQueue& gpsdUbxFramesQueue)
 :   endFrameIt_(frames_.begin()),
     configRegistry_(configRegistry),
-    rawFrames_(rawFrames),
+    gpsdUbxFramesQueue_(gpsdUbxFramesQueue),
     ubxCallbacks_(configRegistry, navigationStore, timeMarkNotifier)
 {
 }
@@ -39,7 +39,8 @@ std::span<const uint8_t> UbxParser::parse(std::span<const uint8_t> buffer)
     for (auto frameIt = frames_.begin(); frameIt != endFrameIt_; frameIt++)
     {
         const auto frame = *frameIt;
-        rawFrames_.push(frame);
+        if (gpsdUbxFramesQueue_.isOpen())
+            gpsdUbxFramesQueue_.push(frame);
         const auto eUbxMsg = UbxClassMsgId::translate(
             { frame[2], frame[3] }
         );

@@ -2,7 +2,7 @@
  * Jimmy Paputto 2026
  */
 
-#include "ublox/GpsdForwarder.hpp"
+#include "gpsd/GpsdForwarder.hpp"
 
 #include <cstdio>
 #include <utility>
@@ -58,7 +58,7 @@ bool GpsdForwarder::isRunning() const
 
 void GpsdForwarder::stopAndJoin()
 {
-    stop();
+    GpsdForwarder::stop();
     join();
 }
 

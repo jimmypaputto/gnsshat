@@ -615,12 +615,9 @@ typedef enum
     JP_GNSS_WAIT_STOPPED = 2
 } jp_gnss_wait_result_t;
 
-/* What jp_gnss_hat_start_forward_for_gpsd() writes for gpsd. */
 typedef enum
 {
-    /* The receiver's UBX frames, on /dev/jimmypaputto/gnss. */
     JP_GNSS_GPSD_PROTOCOL_UBX  = 0,
-    /* NMEA sentences, one epoch per second, on /dev/jimmypaputto/gnss-nmea. */
     JP_GNSS_GPSD_PROTOCOL_NMEA = 1
 } jp_gnss_gpsd_protocol_t;
 
@@ -651,12 +648,8 @@ bool jp_gnss_hat_get_mon_ver(jp_gnss_hat_t* hat,
     jp_gnss_mon_ver_t* mon_ver);
 bool jp_gnss_hat_enable_timepulse(jp_gnss_hat_t* hat);
 void jp_gnss_hat_disable_timepulse(jp_gnss_hat_t* hat);
-/* Creates the virtual serial port for gpsd and starts writing `protocol` to
- * it. One protocol at a time per handle; the device carries data only while
- * a reader has it open. Needs root. */
 bool jp_gnss_hat_start_forward_for_gpsd(jp_gnss_hat_t* hat,
     jp_gnss_gpsd_protocol_t protocol);
-/* Stops forwarding and removes the device. */
 void jp_gnss_hat_stop_forward_for_gpsd(jp_gnss_hat_t* hat);
 /* Blocks until gpsd forwarding is stopped: by
  * jp_gnss_hat_stop_forward_for_gpsd(), jp_gnss_hat_shutdown(), or
