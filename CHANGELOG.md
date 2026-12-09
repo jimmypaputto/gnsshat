@@ -97,9 +97,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - NMEA for gpsd gave DOP with one decimal, so the receiver's 99.99 for an
   unknown DOP read 100.0. GGA and GSA now give two decimals, as the receiver's
   own NMEA does
-- `start()` logged every configuration key that differed from the receiver as
-  a value mismatch, which looked like an error on a module's first
-  configuration. These lines are gone; a failed verification is still logged
 - **Breaking:** gpsd got only NMEA rebuilt from the navigation data, one epoch
   per second and rounded. `startForwardForGpsd()` now forwards the receiver's
   own UBX-NAV-PVT, -EOE, -SAT, -DOP and -HPPOSLLH to `/dev/jimmypaputto/gnss`
@@ -115,6 +112,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   pty changes only what readers see
 - `jpgnss2gpsd-bridge` forwards UBX and takes `--nmea` for NMEA, and
   `configure_gpsd.sh` starts gpsd with `-b`
+- `start()` logged every configuration key that differed from the receiver as
+  a value mismatch, which looked like an error on a module's first
+  configuration. These lines are gone; a failed verification is still logged
 
 ### Fixed
 - `navigation()` called while an epoch was arriving could return the new
