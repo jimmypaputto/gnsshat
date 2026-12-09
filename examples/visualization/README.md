@@ -15,7 +15,7 @@ The application supports **three data source modes**:
 |------|-------------|--------------|
 | `native` | Direct module communication via the GnssHat library (SPI) | Installed `jimmypaputto` (GnssHat) library |
 | `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss-nmea`) | `pyserial`, `pynmea2`, connected UART port |
-| `ros2` | ROS 2 topic subscription to `/gnss/navigation` | ROS 2 environment, `jp_gnss_hat_msgs` package |
+| `ros2` | ROS 2 topic subscription to `/gnss/navigation`, `/gnss/satellites` and `/gnss/rf_spectrum` | ROS 2 environment, `jp_gnss_hat_msgs` package |
 
 ---
 
@@ -52,16 +52,16 @@ Default port: `/dev/jimmypaputto/gnss-nmea` @ 921600 baud (configurable via `SER
 
 ### ROS 2 Mode
 
-Subscribes to the navigation topic from the `jp_gnss_hat` ROS 2 node. Only its interface package `jp_gnss_hat_msgs` (from [ros2-jp-gnss](https://github.com/jimmypaputto/ros2-jp-gnss)) has to be built on the machine running the app.
+Subscribes to the `navigation`, `satellites` (sky view) and `rf_spectrum` (RF Analyzer) topics of the `jp_gnss_hat` ROS 2 node. Only its interface package `jp_gnss_hat_msgs` (from [ros2-jp-gnss](https://github.com/jimmypaputto/ros2-jp-gnss)) has to be built on the machine running the app.
 
 ```bash
-# Without node name — topic: /gnss/navigation
+# Without node name — topics: /gnss/navigation, /gnss/satellites, /gnss/rf_spectrum
 python3 app.py ros2
 
-# With node name (e.g. rover) — topic: /gnss/rover/navigation
+# With node name (e.g. rover) — topics: /gnss/rover/navigation, ...
 python3 app.py ros2 rover
 
-# With node name (e.g. base) — topic: /gnss/base/navigation
+# With node name (e.g. base) — topics: /gnss/base/navigation, ...
 python3 app.py ros2 base
 ```
 
@@ -74,7 +74,7 @@ python3 app.py ros2 base
 
 #### Topic and Service Names in ROS 2 Mode
 
-The optional `node_name` argument affects the topic and configuration service prefixes:
+The optional `node_name` argument affects the topic and configuration service prefixes. `satellites` and `rf_spectrum` take the same prefix as the navigation topic:
 
 | Command | Navigation Topic | get_config Service | set_config Service |
 |---------|-----------------|-------------------|-------------------|

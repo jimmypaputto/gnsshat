@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Visualization app: `ros2` mode lost the sky view and the spectrum with the
+  `ros2-jp-gnss` node that moved them out of `Navigation`. The app subscribes
+  to the node's `satellites` and `rf_spectrum` topics as well, so it needs a
+  node that publishes them
+
 ## [3.0.0] - 2026-12-09
 
 ### Added

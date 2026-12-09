@@ -1829,7 +1829,7 @@ def ros2_nav_to_pvt_data(nav_msg):
 
 
 def ros2_nav_to_full_data(nav_msg):
-    """Convert jp_gnss_hat_msgs/msg/Navigation ROS message to full data dict (DOP, RF, etc.)"""
+    """Convert jp_gnss_hat_msgs/msg/Navigation ROS message to DOP, geofencing and RF data"""
     dop = nav_msg.dop
     dop_data = {
         'geometric': float(dop.geometric),
@@ -1869,6 +1869,15 @@ def ros2_nav_to_full_data(nav_msg):
             'cw_suppression': float(rf.cw_interference_suppression_level),
         })
 
+    return {
+        'dop': dop_data,
+        'geofencing': geofencing_data,
+        'rf_blocks': rf_blocks_data,
+    }
+
+
+def ros2_satellites_to_data(satellites_msg):
+    """Convert jp_gnss_hat_msgs/msg/Satellites ROS message to the sky view list"""
     gnss_id_map = {0: "GPS", 1: "SBAS", 2: "Galileo", 3: "BeiDou", 4: "IMES", 5: "QZSS", 6: "GLONASS"}
     quality_map = {
         0: "No Signal", 1: "Searching", 2: "Acquired", 3: "Unusable",
@@ -1876,7 +1885,7 @@ def ros2_nav_to_full_data(nav_msg):
     }
 
     satellites_data = []
-    for sat in nav_msg.satellites:
+    for sat in satellites_msg.satellites:
         satellites_data.append({
             'gnss_id': gnss_id_map.get(sat.gnss_id, "Unknown"),
             'sv_id': int(sat.sv_id),
@@ -1887,28 +1896,19 @@ def ros2_nav_to_full_data(nav_msg):
             'used_in_fix': bool(sat.used_in_fix),
             'healthy': bool(sat.healthy),
         })
+    return satellites_data
 
-    result = {
-        'dop': dop_data,
-        'geofencing': geofencing_data,
-        'rf_blocks': rf_blocks_data,
-        'satellites': satellites_data,
-    }
 
-    # The node sets rf_spectrum only in the message right after a new
-    # MON-SPAN. Leave 'spectrum' out otherwise so the chart keeps the last one.
-    spectrum_data = [{
+def ros2_spectrum_to_data(spectrum_msg):
+    """Convert jp_gnss_hat_msgs/msg/RfSpectrum ROS message to the spectrum chart list"""
+    return [{
         'id': int(spec.id),
         'data': list(spec.data),
         'span': int(spec.span),
         'resolution': int(spec.resolution),
         'center_freq': int(spec.center_freq),
         'gain': int(spec.gain),
-    } for spec in getattr(nav_msg, 'rf_spectrum', ())]
-    if spectrum_data:
-        result['spectrum'] = spectrum_data
-
-    return result
+    } for spec in spectrum_msg.blocks]
 
 
 def ros2_config_msg_to_json(config_msg):
@@ -2121,20 +2121,39 @@ def _ros2_topic_prefix():
 
 
 def ros2_reader_thread():
-    """Background thread: spins an rclpy node subscribed to /gnss/[node_name/]navigation"""
+    """Background thread: spins an rclpy node subscribed to the navigation,
+    satellites and rf_spectrum topics of /gnss/[node_name/]"""
     from rclpy.node import Node as RclpyNode
+    from rclpy.qos import DurabilityPolicy, QoSProfile
     from jp_gnss_hat_msgs.msg import Navigation as NavigationMsg
+    from jp_gnss_hat_msgs.msg import RfSpectrum as RfSpectrumMsg
+    from jp_gnss_hat_msgs.msg import Satellites as SatellitesMsg
     from ros2_topics import TopicViewer
 
     node = RclpyNode('jp_gnss_hat_viz')
 
     # Same pacing as native mode: GPS frames go to the browser at about
-    # UI_MAX_HZ and RF status once per second. The spectrum comes only in the
-    # message after a new MON-SPAN, so a frame carrying it is always sent.
+    # UI_MAX_HZ and RF status once per second. Satellites and the spectrum
+    # have their own topics; each Navigation frame carries the newest
+    # satellites, and the spectrum rides on the first frame after it changed,
+    # which is then always sent.
     # DDS delivery jitters more than the native reader, hence the wider slack
     # below: a 10 Hz node must still get every frame through.
     UI_MAX_HZ = 10.0
     pacing = {'last_emit': 0.0, 'last_rf': 0.0}
+    latest = {'satellites': None, 'spectrum': None}
+
+    def satellites_callback(satellites_msg):
+        try:
+            latest['satellites'] = ros2_satellites_to_data(satellites_msg)
+        except Exception as e:
+            print(f"Error in ROS 2 satellites callback: {e}")
+
+    def spectrum_callback(spectrum_msg):
+        try:
+            latest['spectrum'] = ros2_spectrum_to_data(spectrum_msg)
+        except Exception as e:
+            print(f"Error in ROS 2 spectrum callback: {e}")
 
     def nav_callback(nav_msg):
         try:
@@ -2156,6 +2175,11 @@ def ros2_reader_thread():
             except Exception as e:
                 print(f"Error serializing extra nav data: {e}")
 
+            if latest['satellites'] is not None:
+                data['satellites'] = latest['satellites']
+            if latest['spectrum'] is not None:
+                data['spectrum'], latest['spectrum'] = latest['spectrum'], None
+
             now = time.monotonic()
             if now - pacing['last_rf'] >= 1.0:
                 pacing['last_rf'] = now
@@ -2173,6 +2197,14 @@ def ros2_reader_thread():
 
     nav_topic = f'{_ros2_topic_prefix()}/navigation'
     node.create_subscription(NavigationMsg, nav_topic, nav_callback, 10)
+    node.create_subscription(
+        SatellitesMsg, f'{_ros2_topic_prefix()}/satellites',
+        satellites_callback, 10)
+    # The node keeps the last spectrum (transient local), so it arrives at
+    # once instead of after the next MON-SPAN.
+    node.create_subscription(
+        RfSpectrumMsg, f'{_ros2_topic_prefix()}/rf_spectrum', spectrum_callback,
+        QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
     topics = TopicViewer(
         node, nav_topic,
         f'jp_gnss_hat_{ROS2_NODE_NAME}' if ROS2_NODE_NAME else 'jp_gnss_hat',
