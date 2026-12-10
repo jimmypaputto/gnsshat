@@ -2274,14 +2274,8 @@ def serve_res(filename):
 @app.route('/')
 def index():
     """Serve main page"""
-    tls_available = False
-    try:
-        tls_available = _ntrip_module().NtripCaster.is_tls_available()
-    except Exception:
-        pass
     return render_template('index.html', mode=RUN_MODE,
                            hat_name=gps_state.get('hat_name'),
-                           tls_available=tls_available,
                            ui_info=_build_ui_info())
 
 

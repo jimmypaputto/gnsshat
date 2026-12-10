@@ -2456,7 +2456,6 @@ function setupConfigPanel() {
         });
     }
 
-    // TLS checkbox toggles for client, caster, server
     function wireToggle(checkboxId, panelId) {
         const cb = document.getElementById(checkboxId);
         const panel = document.getElementById(panelId);
@@ -2467,9 +2466,6 @@ function setupConfigPanel() {
             });
         }
     }
-    wireToggle('cfg-ntrip-use-tls', 'ntrip-tls-params');
-    wireToggle('cfg-caster-use-tls', 'caster-tls-params');
-    wireToggle('cfg-server-use-tls', 'server-tls-params');
     wireToggle('cfg-server-auto-reconnect', 'server-reconnect-params');
 
     // NTRIP fetch mountpoints button

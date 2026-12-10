@@ -1177,21 +1177,6 @@
                                 </div>
                             </details>
 
-                            {% if tls_available %}
-                            <div class="cfg-row">
-                                <label for="cfg-ntrip-use-tls">Use TLS</label>
-                                <input type="checkbox" id="cfg-ntrip-use-tls">
-                            </div>
-                            <details class="cfg-collapse" id="ntrip-tls-params" style="display:none;">
-                                <summary>TLS Settings</summary>
-                                <div class="cfg-collapse-body">
-                                    <div class="cfg-row">
-                                        <label for="cfg-ntrip-verify-cert">Verify Certificate</label>
-                                        <input type="checkbox" id="cfg-ntrip-verify-cert" checked>
-                                    </div>
-                                </div>
-                            </details>
-                            {% endif %}
 
                             <div class="cfg-actions">
                                 <button type="button" id="ntrip-connect-btn" class="cfg-btn cfg-btn-primary">Connect</button>
@@ -1246,25 +1231,6 @@
                                 </div>
                             </div>
 
-                            {% if tls_available %}
-                            <div class="cfg-row">
-                                <label for="cfg-caster-use-tls">Use TLS</label>
-                                <input type="checkbox" id="cfg-caster-use-tls">
-                            </div>
-                            <details class="cfg-collapse" id="caster-tls-params" style="display:none;">
-                                <summary>TLS Settings</summary>
-                                <div class="cfg-collapse-body">
-                                    <div class="cfg-row">
-                                        <label for="cfg-caster-tls-cert">Certificate File</label>
-                                        <input type="text" id="cfg-caster-tls-cert" class="cfg-input" placeholder="/path/to/cert.pem">
-                                    </div>
-                                    <div class="cfg-row">
-                                        <label for="cfg-caster-tls-key">Key File</label>
-                                        <input type="text" id="cfg-caster-tls-key" class="cfg-input" placeholder="/path/to/key.pem">
-                                    </div>
-                                </div>
-                            </details>
-                            {% endif %}
 
                             <div class="cfg-row">
                                 <label>Connected Clients</label>
@@ -1338,21 +1304,6 @@
                                 </div>
                             </details>
 
-                            {% if tls_available %}
-                            <div class="cfg-row">
-                                <label for="cfg-server-use-tls">Use TLS</label>
-                                <input type="checkbox" id="cfg-server-use-tls">
-                            </div>
-                            <details class="cfg-collapse" id="server-tls-params" style="display:none;">
-                                <summary>TLS Settings</summary>
-                                <div class="cfg-collapse-body">
-                                    <div class="cfg-row">
-                                        <label for="cfg-server-verify-cert">Verify Certificate</label>
-                                        <input type="checkbox" id="cfg-server-verify-cert" checked>
-                                    </div>
-                                </div>
-                            </details>
-                            {% endif %}
 
                             <div class="cfg-actions">
                                 <button type="button" id="server-start-btn" class="cfg-btn cfg-btn-primary">Start Server</button>

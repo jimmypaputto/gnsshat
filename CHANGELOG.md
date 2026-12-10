@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   to the node's `satellites` and `rf_spectrum` topics as well, so it needs a
   node that publishes them
 
+### Removed
+- Visualization app: the NTRIP client, caster and server offered TLS, which
+  did not work. The NTRIP tab no longer shows it, in native and `ros2` mode
+
 ## [3.0.0] - 2026-12-09
 
 ### Added
