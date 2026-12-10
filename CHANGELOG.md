@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Visualization app: `ros2` mode mixed the data of two same-named nodes or two
+  `/gps/fix` publishers without notice. The header picks the GNSS node and
+  warns from its `/diagnostics`, and the Configuration tab renames the node
+
 ### Changed
 - Visualization app: `ros2` mode lost the sky view and the spectrum with the
   `ros2-jp-gnss` node that moved them out of `Navigation`. The app subscribes

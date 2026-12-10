@@ -74,7 +74,7 @@ python3 app.py ros2 base
 
 #### Topic and Service Names in ROS 2 Mode
 
-The optional `node_name` argument affects the topic and configuration service prefixes. `satellites` and `rf_spectrum` take the same prefix as the navigation topic:
+The optional `node_name` argument picks the node shown at startup; it sets the prefix of the topics and services. `satellites` and `rf_spectrum` take the same prefix as the navigation topic:
 
 | Command | Navigation Topic | get_config Service | set_config Service |
 |---------|-----------------|-------------------|-------------------|
@@ -82,7 +82,15 @@ The optional `node_name` argument affects the topic and configuration service pr
 | `app.py ros2 rover` | `/gnss/rover/navigation` | `/gnss/rover/get_config` | `/gnss/rover/set_config` |
 | `app.py ros2 base` | `/gnss/base/navigation` | `/gnss/base/get_config` | `/gnss/base/set_config` |
 
-This allows simultaneous monitoring of multiple nodes (e.g. base and rover in an RTK setup) — each in its own application instance.
+#### Several GNSS Nodes
+
+The node picker at the top lists every GNSS node in the ROS 2 network, found by the type of its navigation topic (`jp_gnss_hat_msgs/msg/Navigation`), so a node with any `node_id` shows up. Choosing one switches the whole app to it; a running NTRIP client, caster or server is stopped, because it belongs to the RTK role of the node shown before.
+
+A red bar under the header shows the warning that the node publishes on `/diagnostics` when another node has its name or publishes on its topics, `/gps/*` included (two nodes with the same `node_id`, a second base on `/gnss/rtk/corrections`). Without that status from the node, the bar still warns when its navigation topic has several publishers.
+
+**Configuration → ROS 2 → Node ID** renames the node shown through its `set_node_id` service: the node saves the ID to its YAML and restarts under the new name, keeping its configuration, and the app follows it. The node refuses a name that another node already has.
+
+The app's own ROS node is `jp_gnss_hat_viz_<hostname>`, so apps on different machines do not share a name.
 
 ---
 

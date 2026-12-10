@@ -272,8 +272,9 @@ BAUD_RATE = 921600
 # Operating mode: 'native' or 'external_tty'
 RUN_MODE = 'native'
 
-# Optional ROS 2 node name (e.g. 'rover', 'base') — changes topic prefix
-ROS2_NODE_NAME = None
+# Prefix of the topics and services of the GNSS node shown in ros2 mode:
+# /gnss, or /gnss/<node_id> for a node with a node_id (e.g. rover, base)
+ROS2_PREFIX = '/gnss'
 
 # Whitelist of valid HAT names sourced from the firmware (src/GnssHat.cpp).
 # Only Navigation.hat_name values that match one of these strings are accepted.
@@ -303,6 +304,9 @@ gps_state = {
     'ros2_node': None,     # rclpy Node (ros2 mode)
     'ros2_pvt': None,      # PositionVelocityTime of the last Navigation (ros2 mode)
     'ros2_topics': None,   # TopicViewer (ros2 mode)
+    'ros2_nodes': None,    # NodeTracker (ros2 mode)
+    'ros2_select': None,   # select(prefix): show another GNSS node (ros2 mode)
+    'ros2_graph': None,    # last state of the NodeTracker, for new browser tabs
     'running': False,
     'thread': None,
     'reference_position': None,  # (lat, lon) of starting position
@@ -2115,22 +2119,27 @@ def json_to_ros2_config_msg(data):
 
 def _ros2_topic_prefix():
     """Return the ROS 2 topic/service prefix, e.g. '/gnss' or '/gnss/rover'."""
-    if ROS2_NODE_NAME:
-        return f'/gnss/{ROS2_NODE_NAME}'
-    return '/gnss'
+    return ROS2_PREFIX
 
 
 def ros2_reader_thread():
     """Background thread: spins an rclpy node subscribed to the navigation,
-    satellites and rf_spectrum topics of /gnss/[node_name/]"""
+    satellites and rf_spectrum topics of the GNSS node at ROS2_PREFIX, and to
+    /diagnostics for its warnings"""
+    import platform
+    import re
     from rclpy.node import Node as RclpyNode
     from rclpy.qos import DurabilityPolicy, QoSProfile
+    from diagnostic_msgs.msg import DiagnosticArray
     from jp_gnss_hat_msgs.msg import Navigation as NavigationMsg
     from jp_gnss_hat_msgs.msg import RfSpectrum as RfSpectrumMsg
     from jp_gnss_hat_msgs.msg import Satellites as SatellitesMsg
+    from ros2_nodes import NodeTracker, node_name_of
     from ros2_topics import TopicViewer
 
-    node = RclpyNode('jp_gnss_hat_viz')
+    # Unique per machine: two apps of the same name confuse the ROS tools
+    host = re.sub(r'\W', '_', platform.node()) or 'host'
+    node = RclpyNode(f'jp_gnss_hat_viz_{host}')
 
     # Same pacing as native mode: GPS frames go to the browser at about
     # UI_MAX_HZ and RF status once per second. Satellites and the spectrum
@@ -2142,6 +2151,7 @@ def ros2_reader_thread():
     UI_MAX_HZ = 10.0
     pacing = {'last_emit': 0.0, 'last_rf': 0.0}
     latest = {'satellites': None, 'spectrum': None}
+    subscriptions = []
 
     def satellites_callback(satellites_msg):
         try:
@@ -2195,24 +2205,46 @@ def ros2_reader_thread():
         except Exception as e:
             print(f"Error in ROS 2 nav callback: {e}")
 
-    nav_topic = f'{_ros2_topic_prefix()}/navigation'
-    node.create_subscription(NavigationMsg, nav_topic, nav_callback, 10)
-    node.create_subscription(
-        SatellitesMsg, f'{_ros2_topic_prefix()}/satellites',
-        satellites_callback, 10)
-    # The node keeps the last spectrum (transient local), so it arrives at
-    # once instead of after the next MON-SPAN.
-    node.create_subscription(
-        RfSpectrumMsg, f'{_ros2_topic_prefix()}/rf_spectrum', spectrum_callback,
-        QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
-    topics = TopicViewer(
-        node, nav_topic,
-        f'jp_gnss_hat_{ROS2_NODE_NAME}' if ROS2_NODE_NAME else 'jp_gnss_hat',
-        lambda payload, sid: _safe_emit('ros2_topic_message', payload, to=sid))
-    gps_state['ros2_topics'] = topics
-    gps_state['ros2_node'] = node
+    def send_graph(state):
+        gps_state['ros2_graph'] = state
+        _safe_emit('ros2_graph', state, namespace='/')
 
-    print(f"ROS 2 subscriber node spinning on {nav_topic}")
+    def select(prefix):
+        """Show the GNSS node whose topics start with prefix."""
+        global ROS2_PREFIX
+        ROS2_PREFIX = prefix
+        for subscription in subscriptions:
+            node.destroy_subscription(subscription)
+        subscriptions.clear()
+        latest['satellites'] = latest['spectrum'] = None
+        gps_state['ros2_pvt'] = None
+        gps_state['current_data'] = None
+        gps_state['current_config'] = None
+
+        nav_topic = f'{prefix}/navigation'
+        subscriptions.append(node.create_subscription(
+            NavigationMsg, nav_topic, nav_callback, 10))
+        subscriptions.append(node.create_subscription(
+            SatellitesMsg, f'{prefix}/satellites', satellites_callback, 10))
+        # The node keeps the last spectrum (transient local), so it arrives at
+        # once instead of after the next MON-SPAN.
+        subscriptions.append(node.create_subscription(
+            RfSpectrumMsg, f'{prefix}/rf_spectrum', spectrum_callback,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)))
+        topics.follow(nav_topic, node_name_of(prefix))
+        tracker.select(prefix)
+        print(f"ROS 2 subscriber node follows {nav_topic}")
+
+    topics = TopicViewer(
+        node, f'{ROS2_PREFIX}/navigation', node_name_of(ROS2_PREFIX),
+        lambda payload, sid: _safe_emit('ros2_topic_message', payload, to=sid))
+    tracker = NodeTracker(node, ROS2_PREFIX, send_graph)
+    node.create_subscription(DiagnosticArray, '/diagnostics', tracker.on_diagnostics, 10)
+    select(ROS2_PREFIX)
+    gps_state['ros2_topics'] = topics
+    gps_state['ros2_nodes'] = tracker
+    gps_state['ros2_select'] = select
+    gps_state['ros2_node'] = node
 
     import rclpy
     from rclpy.executors import ExternalShutdownException
@@ -2221,11 +2253,14 @@ def ros2_reader_thread():
             rclpy.spin_once(node, timeout_sec=0.1)
             _ros2_run_tasks()
             topics.spin()
+            tracker.spin()
     except ExternalShutdownException:
         pass
 
     gps_state['ros2_node'] = None
     gps_state['ros2_topics'] = None
+    gps_state['ros2_nodes'] = None
+    gps_state['ros2_select'] = None
     node.destroy_node()
     print("ROS 2 subscriber node stopped")
 
@@ -2465,6 +2500,8 @@ def handle_connect():
         emit('gps_update', gps_state['current_data'])
     if gps_state.get('system_data'):
         emit('system_update', gps_state['system_data'])
+    if gps_state.get('ros2_graph'):
+        emit('ros2_graph', gps_state['ros2_graph'])
     # Send a fresh NTRIP snapshot immediately so the new tab doesn't have to
     # wait up to NTRIP_TICK_PERIOD_S for the first periodic broadcast.
     try:
@@ -2513,6 +2550,75 @@ def api_ros2_topics():
         return jsonify(_ros2_run(lambda: gps_state['ros2_topics'].list_topics()))
     except Exception as e:
         return jsonify({'error': str(e)}), 503
+
+
+# ─── GNSS nodes (ros2 mode) ─────────────────────────────────────────────────
+
+@app.route('/api/ros2/nodes', methods=['GET'])
+def api_ros2_nodes():
+    """GNSS nodes in the ROS graph, the one shown and its warning."""
+    if RUN_MODE != 'ros2':
+        return jsonify({'error': 'GNSS nodes only available in ros2 mode'}), 400
+    try:
+        return jsonify(_ros2_run(lambda: gps_state['ros2_nodes'].state()))
+    except Exception as e:
+        return jsonify({'error': str(e)}), 503
+
+
+@app.route('/api/ros2/nodes', methods=['POST'])
+def api_ros2_select_node():
+    """Show another GNSS node: {"prefix": "/gnss/rover"}."""
+    if RUN_MODE != 'ros2':
+        return jsonify({'error': 'GNSS nodes only available in ros2 mode'}), 400
+    from ros2_nodes import node_id_of
+    prefix = str((request.get_json(silent=True) or {}).get('prefix', ''))
+    if node_id_of(prefix) is None:
+        return jsonify({'error': f'Not a GNSS node prefix: {prefix!r}'}), 400
+    if prefix == _ros2_topic_prefix():
+        return jsonify(gps_state.get('ros2_graph') or {})
+    try:
+        # NTRIP belongs to the RTK role of the node shown until now
+        _ros2_stop_unsuitable_ntrip(None)
+        _ros2_run(lambda: gps_state['ros2_select'](prefix))
+        return jsonify(_ros2_run(lambda: gps_state['ros2_nodes'].state()))
+    except Exception as e:
+        return jsonify({'error': str(e)}), 503
+
+
+@app.route('/api/ros2/node_id', methods=['POST'])
+def api_ros2_set_node_id():
+    """Rename the GNSS node shown: {"node_id": "rover"}. The node is built
+    again under the new name, and the app follows it."""
+    if RUN_MODE != 'ros2':
+        return jsonify({'error': 'Renaming only available in ros2 mode'}), 400
+    from ros2_nodes import is_valid_node_id, prefix_of
+    node_id = str((request.get_json(silent=True) or {}).get('node_id', ''))
+    if not is_valid_node_id(node_id):
+        return jsonify({'error': 'Use a letter followed by letters, digits and '
+                                 'underscores, or nothing'}), 400
+    try:
+        from jp_gnss_hat_msgs.srv import SetNodeId
+    except ImportError:
+        return jsonify({'error': 'jp_gnss_hat_msgs on this machine has no '
+                                 'SetNodeId: update ros2-jp-gnss'}), 503
+
+    srv_name = f'{_ros2_topic_prefix()}/set_node_id'
+    try:
+        resp = _ros2_call_service(SetNodeId, srv_name, SetNodeId.Request(node_id=node_id))
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    if resp is None:
+        return jsonify({'error': f'Service {srv_name} unavailable'}), 503
+    if not resp.success:
+        return jsonify({'error': resp.message}), 409
+
+    prefix = prefix_of(node_id)
+    try:
+        _ros2_run(lambda: gps_state['ros2_select'](prefix))
+    except Exception as e:
+        return jsonify({'error': f'{resp.message}, but the app could not follow '
+                                 f'the node: {e}'}), 500
+    return jsonify({'success': True, 'message': resp.message, 'prefix': prefix})
 
 
 @socketio.on('ros2_topic_view')
@@ -3347,7 +3453,13 @@ if __name__ == '__main__':
     )
     args = parser.parse_args()
     RUN_MODE = args.mode
-    ROS2_NODE_NAME = args.node_name
+    if args.node_name is not None:
+        from ros2_nodes import is_valid_node_id, prefix_of
+        if not is_valid_node_id(args.node_name):
+            print(f"Invalid node name {args.node_name!r}: use a letter followed by "
+                  "letters, digits and underscores")
+            sys.exit(2)
+        ROS2_PREFIX = prefix_of(args.node_name)
 
     print("=" * 60)
     print("GPS Visualization Server - Jimmy Paputto 2025")
@@ -3357,8 +3469,6 @@ if __name__ == '__main__':
     elif RUN_MODE == 'ros2':
         nav_topic = f'{_ros2_topic_prefix()}/navigation'
         print(f"Subscribing to ROS 2 topic {nav_topic}")
-        if ROS2_NODE_NAME:
-            print(f"Node name: {ROS2_NODE_NAME}")
     else:
         print("Using GnssHat native library")
     print("=" * 60)

@@ -32,9 +32,15 @@
                     {% if hat_name %}
                     <span class="badge badge-hat">{{ hat_name }}</span>
                     {% endif %}
+                    {% if mode == 'ros2' %}
+                    <select id="ros2-node-select" class="badge badge-node" title="GNSS node in the ROS 2 network" aria-label="GNSS node"></select>
+                    {% endif %}
                 </div>
             </div>
         </header>
+        {% if mode == 'ros2' %}
+        <div id="ros2-graph-warning" class="graph-warning" role="alert" hidden></div>
+        {% endif %}
 
         <div class="main-content">
             <!-- Left side: Maps with Tabs -->
@@ -1064,6 +1070,14 @@
                         <fieldset class="cfg-section">
                             <legend>🤖 ROS 2</legend>
                             <div class="cfg-row">
+                                <label for="cfg-ros2-node-id">Node ID</label>
+                                <span>
+                                    <input type="text" id="cfg-ros2-node-id" class="cfg-input cfg-input-sm" placeholder="none" maxlength="64" spellcheck="false" autocomplete="off">
+                                    <button type="button" id="cfg-ros2-rename-btn" class="cfg-btn cfg-btn-sm">Rename</button>
+                                </span>
+                            </div>
+                            <div class="cfg-hint">Names the node jp_gnss_hat_&lt;id&gt; and its topics /gnss/&lt;id&gt;/…; give each node in the network its own. Saved to the node's YAML and applied at once by restarting the node, apart from the configuration below.</div>
+                            <div class="cfg-row">
                                 <label>
                                     <input type="checkbox" id="cfg-ros2-stdtopics" checked class="cfg-checkbox">
                                     Publish Standard Topics
@@ -1384,6 +1398,7 @@
     {% endif %}
     {% if mode == 'ros2' %}
     <script src="{{ url_for('static', filename='js/topics.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ros2-nodes.js') }}"></script>
     {% endif %}
 </body>
 </html>
