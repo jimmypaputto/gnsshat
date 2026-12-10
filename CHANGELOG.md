@@ -7,20 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-11
+
 ### Added
 - Visualization app: `ros2` mode mixed the data of two same-named nodes or two
   `/gps/fix` publishers without notice. The header picks the GNSS node and
   warns from its `/diagnostics`, and the Configuration tab renames the node
+  ([#67](https://github.com/jimmypaputto/gnsshat/pull/67))
 
 ### Changed
 - Visualization app: `ros2` mode lost the sky view and the spectrum with the
   `ros2-jp-gnss` node that moved them out of `Navigation`. The app subscribes
   to the node's `satellites` and `rf_spectrum` topics as well, so it needs a
   node that publishes them
+  ([#67](https://github.com/jimmypaputto/gnsshat/pull/67))
 
 ### Removed
 - Visualization app: the NTRIP client, caster and server offered TLS, which
   did not work. The NTRIP tab no longer shows it, in native and `ros2` mode
+  ([#67](https://github.com/jimmypaputto/gnsshat/pull/67))
 
 ## [3.0.0] - 2026-12-09
 
