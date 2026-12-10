@@ -15,7 +15,7 @@ The application supports **three data source modes**:
 |------|-------------|--------------|
 | `native` | Direct module communication via the GnssHat library (SPI) | Installed `jimmypaputto` (GnssHat) library |
 | `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss-nmea`) | `pyserial`, `pynmea2`, connected UART port |
-| `ros2` | ROS 2 topic subscription to `/gnss/navigation` | ROS 2 environment, `jp_gnss_hat_msgs` package |
+| `ros2` | ROS 2 topic subscription to `/gnss/navigation`, `/gnss/satellites` and `/gnss/rf_spectrum` | ROS 2 environment, `jp_gnss_hat_msgs` package |
 
 ---
 
@@ -52,16 +52,16 @@ Default port: `/dev/jimmypaputto/gnss-nmea` @ 921600 baud (configurable via `SER
 
 ### ROS 2 Mode
 
-Subscribes to the navigation topic from the `jp_gnss_hat` ROS 2 node. Only its interface package `jp_gnss_hat_msgs` (from [ros2-jp-gnss](https://github.com/jimmypaputto/ros2-jp-gnss)) has to be built on the machine running the app.
+Subscribes to the `navigation`, `satellites` (sky view) and `rf_spectrum` (RF Analyzer) topics of the `jp_gnss_hat` ROS 2 node. Only its interface package `jp_gnss_hat_msgs` (from [ros2-jp-gnss](https://github.com/jimmypaputto/ros2-jp-gnss)) has to be built on the machine running the app.
 
 ```bash
-# Without node name — topic: /gnss/navigation
+# Without node name — topics: /gnss/navigation, /gnss/satellites, /gnss/rf_spectrum
 python3 app.py ros2
 
-# With node name (e.g. rover) — topic: /gnss/rover/navigation
+# With node name (e.g. rover) — topics: /gnss/rover/navigation, ...
 python3 app.py ros2 rover
 
-# With node name (e.g. base) — topic: /gnss/base/navigation
+# With node name (e.g. base) — topics: /gnss/base/navigation, ...
 python3 app.py ros2 base
 ```
 
@@ -74,7 +74,7 @@ python3 app.py ros2 base
 
 #### Topic and Service Names in ROS 2 Mode
 
-The optional `node_name` argument affects the topic and configuration service prefixes:
+The optional `node_name` argument picks the node shown at startup; it sets the prefix of the topics and services. `satellites` and `rf_spectrum` take the same prefix as the navigation topic:
 
 | Command | Navigation Topic | get_config Service | set_config Service |
 |---------|-----------------|-------------------|-------------------|
@@ -82,7 +82,15 @@ The optional `node_name` argument affects the topic and configuration service pr
 | `app.py ros2 rover` | `/gnss/rover/navigation` | `/gnss/rover/get_config` | `/gnss/rover/set_config` |
 | `app.py ros2 base` | `/gnss/base/navigation` | `/gnss/base/get_config` | `/gnss/base/set_config` |
 
-This allows simultaneous monitoring of multiple nodes (e.g. base and rover in an RTK setup) — each in its own application instance.
+#### Several GNSS Nodes
+
+The node picker at the top lists every GNSS node in the ROS 2 network, found by the type of its navigation topic (`jp_gnss_hat_msgs/msg/Navigation`), so a node with any `node_id` shows up. Choosing one switches the whole app to it; a running NTRIP client, caster or server is stopped, because it belongs to the RTK role of the node shown before.
+
+A red bar under the header shows the warning that the node publishes on `/diagnostics` when another node has its name or publishes on its topics, `/gps/*` included (two nodes with the same `node_id`, a second base on `/gnss/rtk/corrections`). Without that status from the node, the bar still warns when its navigation topic has several publishers.
+
+**Configuration → ROS 2 → Node ID** renames the node shown through its `set_node_id` service: the node saves the ID to its YAML and restarts under the new name, keeping its configuration, and the app follows it. The node refuses a name that another node already has.
+
+The app's own ROS node is `jp_gnss_hat_viz_<hostname>`, so apps on different machines do not share a name.
 
 ---
 

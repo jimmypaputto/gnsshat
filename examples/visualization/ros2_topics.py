@@ -237,6 +237,12 @@ class TopicViewer:
         self._list = None
         self._list_time = 0.0
 
+    def follow(self, navigation_topic, default_node_name):
+        """Mark the topics of another GNSS node from now on."""
+        self._navigation_topic = navigation_topic
+        self._default_node = (default_node_name, '/')
+        self._list = None
+
     def list_topics(self):
         """Topics, with the part that the GNSS node has in each of them."""
         now = time.monotonic()

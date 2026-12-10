@@ -92,6 +92,41 @@ header h1 {
     background: rgba(34, 197, 94, 0.1);
 }
 
+/* GNSS node picker (ros2 mode): a badge that is a <select> */
+.badge-node {
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    text-transform: none;
+    font-family: monospace;
+    cursor: pointer;
+    max-width: 260px;
+}
+
+.badge-node.offline {
+    color: var(--text-secondary);
+}
+
+.badge-node.conflict {
+    color: var(--accent-red);
+    border-color: var(--accent-red);
+}
+
+/* Name / topic conflict in the ROS 2 graph (ros2 mode) */
+.graph-warning {
+    margin: 0 0 12px;
+    padding: 8px 14px;
+    border: 1px solid var(--accent-red);
+    border-radius: 8px;
+    background: rgba(255, 68, 68, 0.12);
+    color: #fca5a5;
+    font-size: 13px;
+}
+
+.graph-warning[hidden] {
+    display: none;
+}
+
 .status-bar {
     display: flex;
     gap: 20px;

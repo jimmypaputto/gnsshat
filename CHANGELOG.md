@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-11
+
+### Added
+- Visualization app: `ros2` mode mixed the data of two same-named nodes or two
+  `/gps/fix` publishers without notice. The header picks the GNSS node and
+  warns from its `/diagnostics`, and the Configuration tab renames the node
+  ([#67](https://github.com/jimmypaputto/gnsshat/pull/67))
+
+### Changed
+- Visualization app: `ros2` mode lost the sky view and the spectrum with the
+  `ros2-jp-gnss` node that moved them out of `Navigation`. The app subscribes
+  to the node's `satellites` and `rf_spectrum` topics as well, so it needs a
+  node that publishes them
+  ([#67](https://github.com/jimmypaputto/gnsshat/pull/67))
+
+### Removed
+- Visualization app: the NTRIP client, caster and server offered TLS, which
+  did not work. The NTRIP tab no longer shows it, in native and `ros2` mode
+  ([#67](https://github.com/jimmypaputto/gnsshat/pull/67))
+
 ## [3.0.0] - 2026-12-09
 
 ### Added
@@ -97,9 +117,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - NMEA for gpsd gave DOP with one decimal, so the receiver's 99.99 for an
   unknown DOP read 100.0. GGA and GSA now give two decimals, as the receiver's
   own NMEA does
-- `start()` logged every configuration key that differed from the receiver as
-  a value mismatch, which looked like an error on a module's first
-  configuration. These lines are gone; a failed verification is still logged
 - **Breaking:** gpsd got only NMEA rebuilt from the navigation data, one epoch
   per second and rounded. `startForwardForGpsd()` now forwards the receiver's
   own UBX-NAV-PVT, -EOE, -SAT, -DOP and -HPPOSLLH to `/dev/jimmypaputto/gnss`
@@ -115,6 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   pty changes only what readers see
 - `jpgnss2gpsd-bridge` forwards UBX and takes `--nmea` for NMEA, and
   `configure_gpsd.sh` starts gpsd with `-b`
+- `start()` logged every configuration key that differed from the receiver as
+  a value mismatch, which looked like an error on a module's first
+  configuration. These lines are gone; a failed verification is still logged
 
 ### Fixed
 - `navigation()` called while an epoch was arriving could return the new
