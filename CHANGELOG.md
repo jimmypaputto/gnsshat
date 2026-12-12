@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `uninstall_daemon.sh` left the `jpgnss2gpsd-bridge` binary on the disk, because
+  it looked for it in `/usr/local/bin`. It now removes it from
+  `/usr/local/bin/jimmypaputto`, where `install_daemon.sh` puts it
+- `example-rtk-base.toml` gave 1-25 Hz as the range of `measurement_rate_hz`, but
+  `gnsshat-rtk-base` does not start above 7 Hz. The comment now says 1-7
+
 ## [3.0.1] - 2026-12-11
 
 ### Added
