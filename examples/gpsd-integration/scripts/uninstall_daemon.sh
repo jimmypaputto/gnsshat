@@ -6,7 +6,7 @@
 set -e
 
 DAEMON_NAME="jpgnss2gpsd-bridge"
-BINARY_PATH="/usr/local/bin/${DAEMON_NAME}"
+BINARY_PATH="/usr/local/bin/jimmypaputto/${DAEMON_NAME}"
 SERVICE_PATH="/etc/systemd/system/${DAEMON_NAME}.service"
 
 echo "=============================================="

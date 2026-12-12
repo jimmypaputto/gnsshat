@@ -8,7 +8,7 @@
 # Receiver reset before start: "cold", "hot", or "none"
 reset_mode = "cold"
 
-# GNSS measurement rate in Hz (1-25)
+# GNSS measurement rate in Hz (1-7)
 measurement_rate_hz = 1
 
 # Dynamic model: "stationary", "portable", "pedestrian", "automotive",
