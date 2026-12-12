@@ -1511,7 +1511,7 @@ function updateRfBlocks(rfBlocks) {
             </div>
             <div class="rf-block-row">
                 <span class="rf-block-label">CW Supp.</span>
-                <span class="rf-block-value">${rf.cw_suppression.toFixed(1)} dB</span>
+                <span class="rf-block-value">${rf.cw_suppression.toFixed(1)}%</span>
             </div>
         </div>`;
     }
@@ -1785,7 +1785,7 @@ function updateRfAnalyzerStatus(rfBlocks) {
             </div>
             <div class="rf-block-row">
                 <span class="rf-block-label">CW Supp.</span>
-                <span class="rf-block-value">${rf.cw_suppression.toFixed(1)} dB</span>
+                <span class="rf-block-value">${rf.cw_suppression.toFixed(1)}%</span>
             </div>
         </div>`;
     }
