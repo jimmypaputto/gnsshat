@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Support for a NEO-M9N or NEO-F9P on USB, RTK base and rover included. With no
+  HAT on the header `create()` opens the one receiver on USB, with the same API.
+  Two or more receivers on USB are a fatal error; there is no timepulse interrupt
+- `gnsshat-probe --usb` lists the u-blox receivers on USB with their device node,
+  `/dev/serial/by-path` alias, model and firmware version
+- Visualization app: `native` mode works with a USB receiver
+
 ### Fixed
 - `uninstall_daemon.sh` left the `jpgnss2gpsd-bridge` binary on the disk, because
   it looked for it in `/usr/local/bin`. It now removes it from

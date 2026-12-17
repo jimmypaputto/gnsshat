@@ -18,7 +18,7 @@ The library ships with a ready-to-run **real-time web dashboard** (Flask + Socke
 - **Sky view** - polar satellite plot color-coded by constellation (GPS, Galileo, GLONASS, BeiDou, SBAS, QZSS) plus a tracked-satellite table.
 - **RF analyzer** - live spectrum (MON-SPAN) with jamming, AGC and noise indicators (MON-RF).
 - **Navigation panel & config editor** - full fix data and live module reconfiguration straight from the browser.
-- **Three data sources** - the GnssHat library directly (SPI), a serial NMEA port, or ROS 2 topics.
+- **Three data sources** - the GnssHat library directly (SPI, UART or USB), a serial NMEA port, or ROS 2 topics.
 
 > **More info:** see the [visualization README](examples/visualization/README.md) for setup, operating modes and a full feature list.
 
@@ -31,6 +31,76 @@ The library auto-detects the HAT variant via `/proc/device-tree/hat/product`.
 | L1 GNSS HAT | NEO-M9N | SPI | Yes | -- | -- | -- | Up to 4 zones |
 | L1/L5 GNSS TIME HAT | NEO-F10T | UART | -- | -- | Survey-In / Fixed Position | External EXTINT input | -- |
 | L1/L5 GNSS RTK HAT | NEO-F9P | SPI + UART | Yes | Base & Rover | -- | -- | Up to 4 zones |
+
+### USB-attached receivers
+
+When no HAT is on the header, `IGnssHat::create()` looks for a NEO-M9N or
+NEO-F9P on USB and uses it with the same API, RTK base and rover included. The
+model is read from UBX-MON-VER. With two or more u-blox receivers on USB
+`create()` stops with a fatal error, because it cannot tell which one to use.
+
+| Feature | Over USB |
+|---------|----------|
+| Navigation, RTK, geofencing, gpsd forwarding | Yes |
+| Timepulse interrupt (`timepulse()`) | No, it needs GPIO 5 of the HAT header |
+| Hot and cold start | Yes, as a GNSS-only `UBX-CFG-RST`; the saved configuration is reloaded |
+
+Unplugging the receiver ends the process. USB needs no root, only the `dialout`
+group. `gnsshat-probe --usb` lists the receivers on USB with their model.
+
+### Leo Rover: running with ROS 2
+
+On a Leo Rover the receiver sits on USB. The released
+[ros2-jp-gnss](https://github.com/jimmypaputto/ros2-jp-gnss) image does not
+have USB support yet, so build the image on the rover's Raspberry Pi against
+this branch.
+
+1. Install Docker: [Install Docker Engine on Debian](https://docs.docker.com/engine/install/debian/).
+2. Clone both repositories into the same directory:
+
+   ```bash
+   git clone -b feature/usb-leo-rover https://github.com/jimmypaputto/gnsshat.git
+   git clone https://github.com/jimmypaputto/ros2-jp-gnss.git
+   ```
+
+3. Create the node config:
+
+   ```bash
+   cd ros2-jp-gnss/docker
+   mkdir config
+   cp ../jp_gnss_hat/config/gnss_config.yaml config/
+   ```
+
+4. Build the image from the local `gnsshat` and start it:
+
+   ```bash
+   sudo docker compose -f compose.yaml -f compose.dev.yaml up -d
+   ```
+
+   The first build compiles `gnsshat` and the node and takes a while. On a Pi
+   with 1 GB or 2 GB of RAM the build can run out of memory: add a few GB of
+   swap before you start.
+
+5. Check that the node found the receiver:
+
+   ```bash
+   sudo docker compose logs -f gnss
+   ```
+
+   Expected: `Detected HAT: u-blox USB GNSS RTK receiver` and no `FATAL`. Then:
+
+   ```bash
+   sudo docker compose exec gnss /entrypoint.sh bash
+   ros2 topic hz /gnss/navigation
+   ```
+
+   The web visualization runs on `http://<pi>:5000`.
+
+The container uses the host network. To reach the rover's other ROS 2 nodes,
+set `ROS_DOMAIN_ID` in `ros2-jp-gnss/docker/.env` to the rover's domain and run
+step 4 again. The configuration is in `docker/config/gnss_config.yaml`; after
+editing it run `sudo docker compose restart gnss`. To update, run
+`git -C gnsshat pull` and step 4 again.
 
 ## Installation
 
@@ -301,7 +371,7 @@ Include `<jimmypaputto/GnssHat.hpp>`, namespace `JimmyPaputto`.
 
 | Method | Description |
 |--------|-------------|
-| `IGnssHat::create()` | Factory -- detects HAT and returns the right implementation; terminates the process on an unknown HAT (check `Hat::detectProduct()` first) |
+| `IGnssHat::create()` | Factory -- opens the HAT on the header, or the u-blox receiver on USB when there is no HAT; terminates the process when it finds neither, or several on USB |
 | `start(config)` | Configure the u-blox module and start data acquisition. Once per instance: a second call returns `false`, so create a new instance to change the configuration |
 | `name()` | HAT name (e.g. `"L1 GNSS HAT"`) |
 | `waitAndGetFreshNavigation(stop = {})` | Block until new data arrives; `std::nullopt` once the wait is stopped (see below) |
@@ -581,13 +651,14 @@ journalctl -u gnsshat-rtk-base -f
 
 ## Architecture
 
-The library is multi-threaded. All navigation data access is mutex-protected, so any number of threads can call `navigation()` concurrently. Each epoch, however, wakes only one waiting thread: a fresh-data notification is consumed by the call that receives it, so threads blocked in `waitAndGetFreshNavigation()` (or `waitForEvent()`) at the same time split the epochs between them. Let one thread wait for fresh data and have the others read `navigation()`. The same holds for `waitAndGetFreshTimeMark()`, `waitAndGetFreshCorrections()` and `timepulse()`. gpsd forwarding does not take epochs from your thread. Thread safety covers the operations documented above, not arbitrary concurrent configuration or lifecycle changes. The data flow is event-driven (GPIO interrupts on SPI HATs, epoll on UART HAT) with no busy-wait loops.
+The library is multi-threaded. All navigation data access is mutex-protected, so any number of threads can call `navigation()` concurrently. Each epoch, however, wakes only one waiting thread: a fresh-data notification is consumed by the call that receives it, so threads blocked in `waitAndGetFreshNavigation()` (or `waitForEvent()`) at the same time split the epochs between them. Let one thread wait for fresh data and have the others read `navigation()`. The same holds for `waitAndGetFreshTimeMark()`, `waitAndGetFreshCorrections()` and `timepulse()`. gpsd forwarding does not take epochs from your thread. Thread safety covers the operations documented above, not arbitrary concurrent configuration or lifecycle changes. The data flow is event-driven (GPIO interrupts on SPI HATs, epoll on the UART HAT and on USB receivers) with no busy-wait loops.
 
 | HAT | Threads | Data Flow |
 |-----|---------|-----------|
 | L1 (SPI) | Up to 5 | TxReady interrupt (GPIO 17) wakes SPI reader, parser updates navigation, notifies your thread |
 | L1/L5 TIME (UART) | Up to 4 | epoll on UART, parser updates navigation, notifies your thread |
 | L1/L5 RTK (SPI+UART) | Up to 6 | Same as L1 for navigation + dedicated UART thread for RTCM3 corrections (UART opened only with an RTK configuration) |
+| USB receiver | Up to 4 | epoll on USB, parser updates navigation, notifies your thread; RTCM3 shares the same link |
 
 Optional threads: timepulse interrupt (GPIO 5), gpsd forwarder (UBX or NMEA).
 
