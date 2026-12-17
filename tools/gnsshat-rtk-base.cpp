@@ -500,8 +500,8 @@ int main(int argc, char* argv[])
     std::signal(SIGTERM, signalHandler);
 
     // ── HAT pre-flight check ────────────────────────────────────────
-    // IGnssHat::create() terminates on unknown HATs; we check first so
-    // we can exit cleanly with kExitConfig.
+    // This tool drives the RTK HAT on the header only, so it checks the
+    // EEPROM itself: IGnssHat::create() would fall back to a receiver on USB.
     static constexpr const char* kRequiredHat = "L1/L5 GNSS RTK HAT";
 
     const std::string detectedHat = Hat::detectProduct();
