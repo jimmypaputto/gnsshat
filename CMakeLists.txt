@@ -139,6 +139,7 @@ set(LIB_SOURCES
     src/ublox/Rtcm3Store.cpp
     src/ublox/RTK.cpp
     src/ublox/Run.cpp
+    src/ublox/SerialDriver.cpp
     src/ublox/SpiDriver.cpp
     src/ublox/Startup.cpp
     src/ublox/UartDriver.cpp
