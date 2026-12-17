@@ -267,7 +267,7 @@
                 <!-- System - UBX-MON-SYS health + UBX-MON-VER firmware -->
                 <div id="system-map" class="map-view" style="display: none;">
                     <div class="system-layout">
-                        {% if hat_name != 'L1 GNSS HAT' %}
+                        {% if system_health_available %}
                         <div class="system-card" id="system-health-card">
                             <h3>📈 Receiver Health <span class="system-card-sub" id="system-runtime">—</span></h3>
                             <div class="system-stats-grid">
@@ -381,7 +381,7 @@
                     <div class="data-tabs">
                         <button class="data-tab active" data-dtab="navdata">📊 Navigation Data</button>
                         <button class="data-tab" data-dtab="config">⚙️ Configuration</button>
-                        {% if mode in ['native', 'ros2'] and hat_name == 'L1/L5 GNSS RTK HAT' %}
+                        {% if mode in ['native', 'ros2'] and rtk_available %}
                         <button class="data-tab" data-dtab="ntrip">📡 NTRIP</button>
                         {% endif %}
                     </div>
@@ -879,7 +879,7 @@
                         </fieldset>
                         {% endif %}
 
-                        {% if hat_name == 'L1/L5 GNSS RTK HAT' %}
+                        {% if rtk_available %}
                         <!-- RTK -->
                         <fieldset class="cfg-section">
                             <legend>📡 RTK</legend>
@@ -1114,7 +1114,7 @@
                 </div>
                 {% endif %}
 
-                {% if mode in ['native', 'ros2'] and hat_name == 'L1/L5 GNSS RTK HAT' %}
+                {% if mode in ['native', 'ros2'] and rtk_available %}
                 <!-- NTRIP pane (Client for Rover, Caster for Base) -->
                 <div id="ntrip-pane" class="data-pane" style="display:none;">
                     <div class="config-form">
@@ -1339,6 +1339,7 @@
 
     <script>
         window.APP_MODE = '{{ mode }}';
+        window.RTK_AVAILABLE = {{ 'true' if rtk_available else 'false' }};
         window.HAT_NAME = '{{ hat_name or '' }}';
     </script>
     <script src="{{ url_for('static', filename='js/map.js') }}"></script>

@@ -2741,6 +2741,8 @@ const RATE_LIMITS_HZ = {
         'gps': 10,
     },
 };
+RATE_LIMITS_HZ['u-blox USB GNSS receiver'] = RATE_LIMITS_HZ['L1 GNSS HAT'];
+RATE_LIMITS_HZ['u-blox USB GNSS RTK receiver'] = RATE_LIMITS_HZ['L1/L5 GNSS RTK HAT'];
 const RTK_RATE_LIMITS_HZ = {
     ...RATE_LIMITS_HZ['L1/L5 GNSS RTK HAT'],
     'gps,glonass': 15,
@@ -3747,8 +3749,7 @@ async function serverStop() {
 
 async function restoreNtripStatus() {
     // On page load, check if NTRIP client/caster is already running (survives page refresh)
-    if (!['native', 'ros2'].includes(window.APP_MODE) ||
-        window.HAT_NAME !== 'L1/L5 GNSS RTK HAT') return;
+    if (!['native', 'ros2'].includes(window.APP_MODE) || !window.RTK_AVAILABLE) return;
 
     // Restore client status
     try {

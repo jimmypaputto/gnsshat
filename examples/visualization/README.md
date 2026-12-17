@@ -13,7 +13,7 @@ The application supports **three data source modes**:
 
 | Mode | Description | Requirements |
 |------|-------------|--------------|
-| `native` | Direct module communication via the GnssHat library (SPI) | Installed `jimmypaputto` (GnssHat) library |
+| `native` | Direct module communication via the GnssHat library (SPI/UART on the HAT header, or USB) | Installed `jimmypaputto` (GnssHat) library |
 | `external_tty` | NMEA sentence reading from a serial port (`/dev/jimmypaputto/gnss-nmea`) | `pyserial`, `pynmea2`, connected UART port |
 | `ros2` | ROS 2 topic subscription to `/gnss/navigation`, `/gnss/satellites` and `/gnss/rf_spectrum` | ROS 2 environment, `jp_gnss_hat_msgs` package |
 
@@ -32,7 +32,9 @@ pip install -r requirements.txt
 
 ### Native Mode (default)
 
-Direct communication with the GNSS module through the GnssHat library. Requires root privileges (SPI).
+Direct communication with the GNSS module through the GnssHat library: the HAT
+on the header, or a u-blox receiver on USB when there is no HAT. The HAT needs
+root privileges (SPI); a USB receiver needs only the `dialout` group.
 
 ```bash
 python3 app.py

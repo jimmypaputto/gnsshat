@@ -269,19 +269,21 @@ logging.getLogger().addFilter(_WerkzeugWsRaceFilter())
 SERIAL_PORT = '/dev/jimmypaputto/gnss-nmea'
 BAUD_RATE = 921600
 
-# Operating mode: 'native' or 'external_tty'
+# Operating mode: 'native', 'external_tty' or 'ros2'
 RUN_MODE = 'native'
 
 # Prefix of the topics and services of the GNSS node shown in ros2 mode:
 # /gnss, or /gnss/<node_id> for a node with a node_id (e.g. rover, base)
 ROS2_PREFIX = '/gnss'
 
-# Whitelist of valid HAT names sourced from the firmware (src/GnssHat.cpp).
+# Whitelist of valid receiver names sourced from the library (src/GnssHat.cpp).
 # Only Navigation.hat_name values that match one of these strings are accepted.
 KNOWN_HAT_NAMES = frozenset({
     'L1 GNSS HAT',
     'L1/L5 GNSS TIME HAT',
     'L1/L5 GNSS RTK HAT',
+    'u-blox USB GNSS receiver',
+    'u-blox USB GNSS RTK receiver',
 })
 
 # CFG-NAVSPG navigation filter keys. The same names are used by the gnsshat
@@ -296,6 +298,27 @@ NAV_FILTER_KEYS = (
 
 # Constellation names of the gnsshat Python API and the frontend JSON.
 CONSTELLATION_KEYS = ('gps', 'galileo', 'beidou', 'glonass', 'qzss', 'sbas')
+
+# Receivers with RTK, on the HAT header and on USB.
+RTK_CAPABLE_NAMES = frozenset({
+    'L1/L5 GNSS RTK HAT',
+    'u-blox USB GNSS RTK receiver',
+})
+
+# NEO-M9N has no UBX-MON-SYS, on the HAT header and on USB.
+NO_SYSTEM_HEALTH_NAMES = frozenset({
+    'L1 GNSS HAT',
+    'u-blox USB GNSS receiver',
+})
+
+
+def _has_rtk():
+    return gps_state.get('hat_name') in RTK_CAPABLE_NAMES
+
+
+def _has_system_health():
+    return gps_state.get('hat_name') not in NO_SYSTEM_HEALTH_NAMES
+
 
 # Global state
 gps_state = {
@@ -389,8 +412,8 @@ def _ntrip_unavailable(name):
             return 'The ROS 2 node is not running'
     elif gps_state.get('hat') is None:
         return 'GNSS HAT not initialized'
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return f'{name} requires L1/L5 GNSS RTK HAT'
+    if not _has_rtk():
+        return f'{name} requires an RTK receiver'
     return None
 
 
@@ -1561,12 +1584,11 @@ def native_reader_thread():
 
             # MON-SYS + MON-VER throttled to 1 Hz on a separate `system_update`
             # event so the System tab can render independently of GPS data.
-            # NEO-M9N (L1 GNSS HAT) does not support UBX-MON-SYS, so the
-            # health block is skipped for that HAT; MON-VER is still emitted.
+            # NEO-M9N does not support UBX-MON-SYS, so the health block is
+            # skipped for it; MON-VER is still emitted.
             if now - last_sys_time >= 1.0:
                 last_sys_time = now
-                supports_mon_sys = (
-                    gps_state.get('hat_name') != 'L1 GNSS HAT')
+                supports_mon_sys = _has_system_health()
                 try:
                     if cached_mon_ver is None:
                         try:
@@ -2275,6 +2297,8 @@ def serve_res(filename):
 def index():
     """Serve main page"""
     return render_template('index.html', mode=RUN_MODE,
+                           rtk_available=_has_rtk(),
+                           system_health_available=_has_system_health(),
                            hat_name=gps_state.get('hat_name'),
                            ui_info=_build_ui_info())
 
@@ -2648,8 +2672,8 @@ def api_ntrip_start():
     """Start NTRIP client with given connection parameters."""
     if RUN_MODE not in ('native', 'ros2'):
         return jsonify({'error': 'NTRIP client only available in native or ros2 mode'}), 400
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return jsonify({'error': 'NTRIP requires L1/L5 GNSS RTK HAT'}), 400
+    if not _has_rtk():
+        return jsonify({'error': 'NTRIP requires an RTK receiver'}), 400
 
     data = request.get_json()
     if not data:
@@ -2764,8 +2788,8 @@ def api_caster_start():
     """Start NTRIP caster for RTK base mode"""
     if RUN_MODE not in ('native', 'ros2'):
         return jsonify({'error': 'Caster only available in native or ros2 mode'}), 400
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return jsonify({'error': 'Caster requires L1/L5 GNSS RTK HAT'}), 400
+    if not _has_rtk():
+        return jsonify({'error': 'Caster requires an RTK receiver'}), 400
 
     data = request.get_json()
     if not data:
@@ -2834,8 +2858,8 @@ def api_server_start():
     """Start NtripServer to push corrections to a remote caster."""
     if RUN_MODE not in ('native', 'ros2'):
         return jsonify({'error': 'NtripServer only available in native or ros2 mode'}), 400
-    if gps_state.get('hat_name') != 'L1/L5 GNSS RTK HAT':
-        return jsonify({'error': 'NtripServer requires L1/L5 GNSS RTK HAT'}), 400
+    if not _has_rtk():
+        return jsonify({'error': 'NtripServer requires an RTK receiver'}), 400
 
     data = request.get_json()
     if not data:
@@ -3437,7 +3461,7 @@ if __name__ == '__main__':
         choices=['native', 'external_tty', 'ros2'],
         nargs='?',
         default='native',
-        help='Data source mode: native (GnssHat library), external_tty (NMEA serial), or ros2 (ROS 2 topic). Default: native'
+        help='Data source mode: native (GnssHat library, HAT header or USB), external_tty (NMEA serial) or ros2 (ROS 2 topic). Default: native'
     )
     parser.add_argument(
         'node_name',
