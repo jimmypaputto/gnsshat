@@ -230,6 +230,44 @@ public:
     bool result;
 };
 
+// The USB startups read from a SerialDriver, so the fake receiver is read here.
+template<class UsbStartup>
+class UsbStartupOnFakeReceiver final : public UsbStartup
+{
+public:
+    using UsbStartup::UsbStartup;
+
+protected:
+    int pollRxData(uint8_t* rxBuff, uint32_t size, int) override
+    {
+        this->commDriver_.getRxBuff(rxBuff, size);
+        return size;
+    }
+};
+
+template<class UsbStartup>
+class UsbStartupRun
+{
+public:
+    explicit UsbStartupRun(const GnssConfig& config)
+    :   configRegistry(config),
+        parser(configRegistry, navigationStore, timeMarkNotifier,
+            gpsdUbxFramesQueue),
+        startup(receiver, configRegistry, parser)
+    {
+        result = startup.execute();
+    }
+
+    UbloxConfigRegistry configRegistry;
+    NavigationStore navigationStore;
+    Notifier timeMarkNotifier;
+    UbxFrameQueue gpsdUbxFramesQueue;
+    UbxParser parser;
+    FakeReceiver receiver;
+    UsbStartupOnFakeReceiver<UsbStartup> startup;
+    bool result;
+};
+
 // The F10T startup talks to a UartDriver, so only what it prepares is looked at.
 class PreparedF10TStartup final : public F10TStartup
 {
@@ -511,4 +549,82 @@ TEST(Startup, StopsWaitingWhenTheReceiverRejectsTheCommand)
     EXPECT_FALSE(hat.startup.awaitAck(poll, EUbxMsg::UBX_CFG_VALGET));
 
     EXPECT_LT(Clock::now() - start, std::chrono::seconds(1));
+}
+
+TEST(StartupUsb, SendsTheMessagesOverUsbAndLeavesSpiAlone)
+{
+    UsbStartupRun<M9NUsbStartup> m9n { oneHertz() };
+    UsbStartupRun<F9PUsbStartup> f9p { oneHertz() };
+
+    ASSERT_TRUE(m9n.result);
+    ASSERT_TRUE(f9p.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    for (const auto key : {
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_PVT_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_EOE_USB
+    })
+    {
+        EXPECT_EQ(storedValue(m9n.receiver, key), on) << std::hex << key;
+        EXPECT_EQ(storedValue(f9p.receiver, key), on) << std::hex << key;
+    }
+    EXPECT_TRUE(storedValue(m9n.receiver,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_USB).empty());
+    EXPECT_EQ(storedValue(f9p.receiver,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_USB), on);
+    EXPECT_EQ(storedValue(f9p.receiver,
+        UbxCfgKeys::CFG_USBOUTPROT_RTCM3X), off);
+    EXPECT_TRUE(storedValue(f9p.receiver,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_PVT_SPI).empty());
+    EXPECT_TRUE(storedValue(f9p.receiver,
+        UbxCfgKeys::CFG_TXREADY_ENABLED).empty());
+}
+
+TEST(StartupUsb, ChoosesTheConstellations)
+{
+    GnssConfig config = oneHertz();
+    config.constellations = GnssConfig::Constellations {
+        .gps = true, .galileo = true, .beidou = false,
+        .glonass = false, .qzss = true, .sbas = true
+    };
+    UsbStartupRun<F9PUsbStartup> run { config };
+
+    ASSERT_TRUE(run.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_GAL_ENA), on);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_SIGNAL_GLO_ENA), off);
+}
+
+TEST(StartupUsb, ABaseSendsTheChosenCorrectionsOverUsb)
+{
+    GnssConfig config = rtkBase({
+        .gps = true, .galileo = true, .beidou = true,
+        .glonass = false, .qzss = true, .sbas = true
+    });
+    config.rtk->base->corrections = ERtkCorrections::Tiny;
+    UsbStartupRun<F9PUsbStartup> run { config };
+
+    ASSERT_TRUE(run.result);
+    const std::vector<uint8_t> on { 1 }, off { 0 };
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_USBOUTPROT_RTCM3X), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_USB), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_USB), on);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_USB), off);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_USB), off);
+    EXPECT_EQ(storedValue(run.receiver,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_USB), off);
+}
+
+TEST(StartupUsb, ARoverAcceptsCorrectionsOverUsb)
+{
+    GnssConfig config = oneHertz();
+    config.rtk = RtkConfig { .mode = ERtkMode::Rover, .base = std::nullopt };
+    UsbStartupRun<F9PUsbStartup> run { config };
+
+    ASSERT_TRUE(run.result);
+    EXPECT_EQ(storedValue(run.receiver, UbxCfgKeys::CFG_USBINPROT_RTCM3X),
+        std::vector<uint8_t>{ 1 });
 }

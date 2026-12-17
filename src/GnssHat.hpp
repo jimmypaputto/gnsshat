@@ -140,6 +140,7 @@ std::string svQuality2string(const ESvQuality e);
 std::string timeMarkMode2string(const ETimeMarkMode e);
 std::string timeMarkRun2string(const ETimeMarkRun e);
 std::string timeMarkTimeBase2string(const ETimeMarkTimeBase e);
+std::string ubloxModule2string(const EUbloxModule e);
 
 std::string utcTimeFromGnss_ISO8601(const PositionVelocityTime& pvt);
 

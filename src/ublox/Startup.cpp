@@ -15,6 +15,7 @@
 
 #include "common/Utils.hpp"
 #include "ublox/Geofencing.hpp"
+#include "ublox/SerialDriver.hpp"
 #include "ublox/SpiDriver.hpp"
 #include "ublox/UartDriver.hpp"
 #include "ublox/UbxCfgKeys.hpp"
@@ -378,7 +379,16 @@ void StartupBase::constellationRtkCorrections2Registers(
         { CFG_MSGOUT_RTCM_3X_TYPE1094_UART2, constellations->galileo && tiny },
         { CFG_MSGOUT_RTCM_3X_TYPE1097_UART2, constellations->galileo && full },
         { CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, constellations->beidou && tiny },
-        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou && full }
+        { CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, constellations->beidou && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1074_USB, constellations->gps && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1077_USB, constellations->gps && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1084_USB, constellations->glonass && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1087_USB, constellations->glonass && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1230_USB, constellations->glonass },
+        { CFG_MSGOUT_RTCM_3X_TYPE1094_USB, constellations->galileo && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1097_USB, constellations->galileo && full },
+        { CFG_MSGOUT_RTCM_3X_TYPE1124_USB, constellations->beidou && tiny },
+        { CFG_MSGOUT_RTCM_3X_TYPE1127_USB, constellations->beidou && full }
     };
 
     for (const auto& [key, enabled] : rtkCorrectionKeys)
@@ -556,10 +566,10 @@ bool M9NStartup::execute()
         return false;
     }
 
-    constexpr std::array<uint32_t, 1> dynModelKeys = {
+    constexpr std::array<uint32_t, 1> dynamicModelKeys = {
         UbxCfgKeys::CFG_NAVSPG_DYNMODEL
     };
-    result = configure(dynModelKeys);
+    result = configure(dynamicModelKeys);
     if (!result)
     {
         fprintf(stderr, "[Startup] Dynamic model configuration failed\r\n");
@@ -796,6 +806,16 @@ StartupBase::defaultExpectedConfigValues_ = {
     {UbxCfgKeys::CFG_UART2OUTPROT_NMEA,   {0x00}},
     {UbxCfgKeys::CFG_UART2OUTPROT_RTCM3X, {0x01}},
 
+    {UbxCfgKeys::CFG_USB_ENABLED, {0x01}},
+
+    {UbxCfgKeys::CFG_USBINPROT_UBX,    {0x01}},
+    {UbxCfgKeys::CFG_USBINPROT_NMEA,   {0x00}},
+    {UbxCfgKeys::CFG_USBINPROT_RTCM3X, {0x00}},
+
+    {UbxCfgKeys::CFG_USBOUTPROT_UBX,    {0x01}},
+    {UbxCfgKeys::CFG_USBOUTPROT_NMEA,   {0x00}},
+    {UbxCfgKeys::CFG_USBOUTPROT_RTCM3X, {0x00}},
+
     {UbxCfgKeys::CFG_TXREADY_ENABLED,   {0x01}},
     {UbxCfgKeys::CFG_TXREADY_POLARITY,  {0x00}},
     {UbxCfgKeys::CFG_TXREADY_PIN,       {0x07}},
@@ -819,6 +839,14 @@ StartupBase::defaultExpectedConfigValues_ = {
     {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_GEOFENCE_SPI, {0x01}},
     {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_EOE_SPI,      {0x01}},
 
+    {UbxCfgKeys::CFG_MSGOUT_UBX_MON_SPAN_USB,     {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_UBX_MON_RF_USB,       {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_DOP_USB,      {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_PVT_USB,      {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_SAT_USB,      {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_GEOFENCE_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_UBX_NAV_EOE_USB,      {0x01}},
+
     {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_UART2, {0x01}},
     {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_UART2, {0x01}},
     {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_UART2, {0x01}},
@@ -829,6 +857,17 @@ StartupBase::defaultExpectedConfigValues_ = {
     {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_UART2, {0x01}},
     {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_UART2, {0x01}},
     {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_UART2, {0x01}},
+
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1087_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1094_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1097_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_USB, {0x01}},
+    {UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_USB, {0x01}},
 };
 
 std::vector<uint8_t> StartupBase::getExpectedValue(const uint32_t key)
@@ -1274,8 +1313,8 @@ bool F10TStartup::reconfigureCommPort()
 int F10TStartup::pollRxData(uint8_t* rxBuff, const uint32_t size,
     int timeoutMs)
 {
-    auto& uartDriver = static_cast<UartDriver&>(commDriver_);
-    return uartDriver.epoll(rxBuff, size, timeoutMs);
+    auto& serialDriver = static_cast<SerialDriver&>(commDriver_);
+    return serialDriver.epoll(rxBuff, size, timeoutMs);
 }
 
 bool F10TStartup::timeBaseStartup()
@@ -1493,6 +1532,328 @@ bool F9PStartup::rtkRoverStartup()
         return false;
 
     return true;
+}
+
+M9NUsbStartup::M9NUsbStartup(ICommDriver& commDriver,
+    IUbloxConfigRegistry& configRegistry, UbxParser& ubxParser)
+:   M9NStartup(commDriver, configRegistry, ubxParser)
+{
+}
+
+int M9NUsbStartup::pollRxData(uint8_t* rxBuff, const uint32_t size,
+    int timeoutMs)
+{
+    auto& serialDriver = static_cast<SerialDriver&>(commDriver_);
+    return serialDriver.epoll(rxBuff, size, timeoutMs);
+}
+
+bool M9NUsbStartup::execute()
+{
+    bool result = false;
+
+    constexpr std::array<uint32_t, 1> usbKeys = {
+        UbxCfgKeys::CFG_USB_ENABLED
+    };
+    result = configure(usbKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] USB port configuration failed\r\n");
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 2> usbInProtKeys = {
+        UbxCfgKeys::CFG_USBINPROT_UBX,
+        UbxCfgKeys::CFG_USBINPROT_NMEA
+    };
+    result = configure(usbInProtKeys);
+    if (!result)
+    {
+        fprintf(
+            stderr,
+            "[Startup] USB input protocol configuration failed\r\n"
+        );
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 2> usbOutProtKeys = {
+        UbxCfgKeys::CFG_USBOUTPROT_UBX,
+        UbxCfgKeys::CFG_USBOUTPROT_NMEA
+    };
+    result = configure(usbOutProtKeys);
+    if (!result)
+    {
+        fprintf(
+            stderr,
+            "[Startup] USB output protocol configuration failed\r\n"
+        );
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 1> dynamicModelKeys = {
+        UbxCfgKeys::CFG_NAVSPG_DYNMODEL
+    };
+    result = configure(dynamicModelKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Dynamic model configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(navigationFilterKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Navigation filter configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(constellationKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Constellation configuration failed\r\n");
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 4> geofenceCommonKeys = {
+        UbxCfgKeys::CFG_GEOFENCE_CONFLVL,
+        UbxCfgKeys::CFG_GEOFENCE_USE_PIO,
+        UbxCfgKeys::CFG_GEOFENCE_PINPOL,
+        UbxCfgKeys::CFG_GEOFENCE_PIN
+    };
+    result = configure(geofenceCommonKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Geofence common configuration failed\r\n");
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 16> geofenceFenceKeys = {
+        UbxCfgKeys::CFG_GEOFENCE_USE_FENCE1,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE1_LAT,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE1_LON,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE1_RAD,
+        UbxCfgKeys::CFG_GEOFENCE_USE_FENCE2,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE2_LAT,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE2_LON,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE2_RAD,
+        UbxCfgKeys::CFG_GEOFENCE_USE_FENCE3,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE3_LAT,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE3_LON,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE3_RAD,
+        UbxCfgKeys::CFG_GEOFENCE_USE_FENCE4,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE4_LAT,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE4_LON,
+        UbxCfgKeys::CFG_GEOFENCE_FENCE4_RAD
+    };
+    result = configure(geofenceFenceKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Geofence fences configuration failed\r\n");
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 3> rateKeys = {
+        UbxCfgKeys::CFG_RATE_MEAS,
+        UbxCfgKeys::CFG_RATE_NAV,
+        UbxCfgKeys::CFG_RATE_TIMEREF
+    };
+    result = configure(rateKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Rate configuration failed\r\n");
+        return false;
+    }
+
+    result = configure(timepulsePinConfigKeys_);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Timepulse configuration failed\r\n");
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 7> msgoutKeys = {
+        UbxCfgKeys::CFG_MSGOUT_UBX_MON_SPAN_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_MON_RF_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_DOP_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_PVT_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_SAT_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_GEOFENCE_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_EOE_USB
+    };
+    result = configure(msgoutKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] Message output configuration failed\r\n");
+        return false;
+    }
+
+    if (configRegistry_.getGnssConfig().saveToFlash
+        && configRegistry_.shouldSaveConfigToFlash())
+    {
+        result = try3times([this](){ return saveCurrentConfigToFlash(); });
+        if (!result)
+        {
+            fprintf(
+                stderr,
+                "[Startup] Save current configuration to flash failed\r\n"
+            );
+            return false;
+        }
+    }
+
+    sendGnssEngineStart();
+
+    pollMonVer();
+    return true;
+}
+
+F9PUsbStartup::F9PUsbStartup(ICommDriver& commDriver,
+    IUbloxConfigRegistry& configRegistry, UbxParser& ubxParser)
+:   M9NUsbStartup(commDriver, configRegistry, ubxParser)
+{
+    const auto& config = configRegistry.getGnssConfig();
+
+    auto& ecv = StartupBase::expectedConfigValues_;
+
+    ecv[UbxCfgKeys::CFG_SIGNAL_GPS_L5_ENA]     = {0x01};
+    ecv[UbxCfgKeys::CFG_SIGNAL_L5_HEALTH_OVRD] = {0x01};
+
+    ecv[UbxCfgKeys::CFG_USBINPROT_SPARTN] = {0x00};
+    ecv[UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_USB] = {0x01};
+    ecv[UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_USB] = {0x01};
+
+    ecv[UbxCfgKeys::CFG_USBINPROT_RTCM3X]  = {0x00};
+    ecv[UbxCfgKeys::CFG_USBOUTPROT_RTCM3X] = {0x00};
+
+    if (config.rtk == std::nullopt)
+    {
+        ecv[UbxCfgKeys::CFG_TMODE_MODE] =
+            {static_cast<uint8_t>(CFG_TMODE_MODE::DISABLED)};
+        return;
+    }
+
+    base_ = config.rtk->mode == ERtkMode::Base && config.rtk->base.has_value();
+    if (!base_)
+    {
+        ecv[UbxCfgKeys::CFG_USBINPROT_RTCM3X] = {0x01};
+        ecv[UbxCfgKeys::CFG_TMODE_MODE] =
+            {static_cast<uint8_t>(CFG_TMODE_MODE::DISABLED)};
+        return;
+    }
+
+    ecv[UbxCfgKeys::CFG_USBOUTPROT_RTCM3X] = {0x01};
+    baseConfig2Registers(config.rtk->base->mode);
+    constellationRtkCorrections2Registers(config.constellations,
+        config.rtk->base->corrections);
+}
+
+bool F9PUsbStartup::execute()
+{
+    bool result = M9NUsbStartup::execute();
+    if (!result)
+        return false;
+
+    configRegistry_.shouldSaveConfigToFlash(false);
+
+    constexpr std::array<uint32_t, 2> l5SignalKeys = {
+        UbxCfgKeys::CFG_SIGNAL_GPS_L5_ENA,
+        UbxCfgKeys::CFG_SIGNAL_L5_HEALTH_OVRD
+    };
+    result = configure(l5SignalKeys);
+    if (!result)
+    {
+        fprintf(stderr, "[Startup] L5 signal configuration failed\r\n");
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 3> usbProtF9PKeys = {
+        UbxCfgKeys::CFG_USBINPROT_RTCM3X,
+        UbxCfgKeys::CFG_USBINPROT_SPARTN,
+        UbxCfgKeys::CFG_USBOUTPROT_RTCM3X
+    };
+    result = configure(usbProtF9PKeys);
+    if (!result)
+    {
+        fprintf(
+            stderr,
+            "[Startup] USB protocol (RTCM3X/SPARTN) configuration failed\r\n"
+        );
+        return false;
+    }
+
+    constexpr std::array<uint32_t, 2> f9pMsgoutUsbKeys = {
+        UbxCfgKeys::CFG_MSGOUT_UBX_MON_SYS_USB,
+        UbxCfgKeys::CFG_MSGOUT_UBX_NAV_HPPOSLLH_USB
+    };
+    result = configure(f9pMsgoutUsbKeys);
+    if (!result)
+    {
+        fprintf(
+            stderr,
+            "[Startup] UBX-MON-SYS and UBX-NAV-HPPOSLLH USB message output "
+            "configuration failed\r\n"
+        );
+        return false;
+    }
+
+    if (base_)
+    {
+        result = rtkBaseStartup();
+        if (!result)
+            return false;
+    }
+    else
+    {
+        constexpr std::array<uint32_t, 1> tmodeDisableKey = {
+            UbxCfgKeys::CFG_TMODE_MODE
+        };
+        result = configure(tmodeDisableKey);
+        if (!result)
+        {
+            fprintf(stderr, "[Startup] TMODE disable configuration failed\r\n");
+            return false;
+        }
+    }
+
+    if (configRegistry_.getGnssConfig().saveToFlash
+        && configRegistry_.shouldSaveConfigToFlash())
+    {
+        result = try3times([this](){ return saveCurrentConfigToFlash(); });
+        if (!result)
+        {
+            fprintf(
+                stderr,
+                "[Startup] Save current configuration to flash failed\r\n"
+            );
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool F9PUsbStartup::rtkBaseStartup()
+{
+    const auto& baseConfig = configRegistry_.getGnssConfig().rtk->base;
+    if (!baseConfig.has_value())
+        return false;
+
+    const auto tmodeKeys = baseConfig2Keys(baseConfig->mode);
+    if (!configure(tmodeKeys))
+        return false;
+
+    constexpr std::array<uint32_t, 10> rtcm3MsgKeys = {
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1005_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1074_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1077_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1084_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1087_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1094_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1097_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1124_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1127_USB,
+        UbxCfgKeys::CFG_MSGOUT_RTCM_3X_TYPE1230_USB
+    };
+    return configure(rtcm3MsgKeys);
 }
 
 }  // JimmyPaputto

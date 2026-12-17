@@ -11,7 +11,7 @@
 namespace JimmyPaputto::ubxmsg
 {
 
-class UBX_CFG_CFG: public IUbxMsg  // not fully supported, just used for save cfg
+class UBX_CFG_CFG: public IUbxMsg  // not fully supported, just used for save and load cfg
 {
 public:
     explicit UBX_CFG_CFG() = default;
@@ -31,6 +31,14 @@ public:
     {
         return buildFrame( {
             0xB5, 0x62, 0x06, 0x09, 0x00, 0x00
+        });
+    }
+
+    static std::vector<uint8_t> loadSaved()
+    {
+        return buildFrame( {
+            0xB5, 0x62, 0x06, 0x09, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00
         });
     }
 

@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "GnssHat.h"
+#include "AttachedReceiver.hpp"
 #include "GnssHat.hpp"
 
 
@@ -142,9 +143,9 @@ TEST(CApi, ShutdownMakesWaitsReturnFalse)
     if (std::getenv("GNSSHAT_HW_TESTS") == nullptr)
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    const std::string product = JimmyPaputto::Hat::detectProduct();
+    const std::string product = attachedReceiver();
     if (product.empty())
-        GTEST_SKIP() << "no HAT detected";
+        GTEST_SKIP() << "no receiver attached";
 
     jp_gnss_hat_t* hat = jp_gnss_hat_create();
     jp_gnss_hat_shutdown(hat);
@@ -167,8 +168,8 @@ TEST(CApi, DestroyWakesBlockedWait)
     if (std::getenv("GNSSHAT_HW_TESTS") == nullptr)
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    if (JimmyPaputto::Hat::detectProduct().empty())
-        GTEST_SKIP() << "no HAT detected";
+    if (attachedReceiver().empty())
+        GTEST_SKIP() << "no receiver attached";
 
     jp_gnss_hat_t* hat = jp_gnss_hat_create();
 
@@ -201,8 +202,8 @@ TEST(CApi, WaitForEventTimesOutThenStops)
     if (std::getenv("GNSSHAT_HW_TESTS") == nullptr)
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    if (JimmyPaputto::Hat::detectProduct().empty())
-        GTEST_SKIP() << "no HAT detected";
+    if (attachedReceiver().empty())
+        GTEST_SKIP() << "no receiver attached";
 
     jp_gnss_hat_t* hat = jp_gnss_hat_create();
 

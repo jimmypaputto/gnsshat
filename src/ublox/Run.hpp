@@ -10,6 +10,7 @@
 #include "ublox/ICommDriver.hpp"
 #include "ublox/Rtcm3Parser.hpp"
 #include "ublox/UbxParser.hpp"
+#include "ublox/UbxRtcmDemux.hpp"
 
 
 namespace JimmyPaputto
@@ -89,6 +90,44 @@ private:
     uint32_t uartBuffOffset_;
 
     std::vector<uint8_t> unfinishedFrameBuff_;
+    std::vector<std::vector<uint8_t>> roverFrames_;
+};
+
+class UbxUsbRun : public IRunStrategy, public RunBase
+{
+public:
+    UbxUsbRun(ICommDriver& commDriver, UbxParser& ubxParser,
+        Notifier& navigationNotifier);
+    ~UbxUsbRun() override = default;
+
+    void execute(std::stop_token stoken) override;
+
+protected:
+    bool readAndShouldParse();
+
+    Notifier& navigationNotifier_;
+};
+
+class F9PUsbRun : public UbxUsbRun
+{
+public:
+    F9PUsbRun(ICommDriver& commDriver, UbxParser& ubxParser,
+        Notifier& navigationNotifier, Rtcm3Store& rtcm3Store,
+        const GnssConfig& config);
+
+    ~F9PUsbRun() override;
+
+    void execute(std::stop_token stoken) override;
+
+private:
+    void executeUsbRover(std::stop_token stoken);
+
+    Rtcm3Parser rtcm3Parser_;
+    Rtcm3Store& rtcm3Store_;
+    std::jthread rover_;
+    bool base_{false};
+    UbxRtcmDemux::Frames demuxed_;
+    std::vector<uint8_t> rtcm3UnfinishedBuff_;
     std::vector<std::vector<uint8_t>> roverFrames_;
 };
 

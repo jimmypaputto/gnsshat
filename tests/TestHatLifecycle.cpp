@@ -10,6 +10,7 @@
 
 #include <unistd.h>
 
+#include "AttachedReceiver.hpp"
 #include "GnssHat.hpp"
 
 using namespace JimmyPaputto;
@@ -58,9 +59,9 @@ TEST(HatLifecycle, NewInstanceStartsClean)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    const std::string product = Hat::detectProduct();
+    const std::string product = attachedReceiver();
     if (product.empty())
-        GTEST_SKIP() << "no HAT detected";
+        GTEST_SKIP() << "no receiver attached";
 
     const bool geofencing = supportsGeofencing(product);
     auto config = configWithTwoGeofences();
@@ -92,9 +93,9 @@ TEST(HatLifecycle, SecondStartIsRejectedAndKeepsTheRunningOne)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    const std::string product = Hat::detectProduct();
+    const std::string product = attachedReceiver();
     if (product.empty())
-        GTEST_SKIP() << "no HAT detected";
+        GTEST_SKIP() << "no receiver attached";
 
     auto config = configWithTwoGeofences();
     config.geofencing = std::nullopt;
@@ -116,8 +117,8 @@ TEST(HatLifecycle, DeleteWakesBlockedThreads)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    if (Hat::detectProduct().empty())
-        GTEST_SKIP() << "no HAT detected";
+    if (attachedReceiver().empty())
+        GTEST_SKIP() << "no receiver attached";
 
     IGnssHat* hat = IGnssHat::create();
     // gpsd forwarding needs root for /dev/jimmypaputto; without it only the
@@ -157,8 +158,8 @@ TEST(HatLifecycle, StopTokenEndsOnlyItsOwnWait)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    if (Hat::detectProduct().empty())
-        GTEST_SKIP() << "no HAT detected";
+    if (attachedReceiver().empty())
+        GTEST_SKIP() << "no receiver attached";
 
     std::unique_ptr<IGnssHat> hat(IGnssHat::create());
     EXPECT_FALSE(hat->timepulse()) << "timepulse is not enabled";
@@ -192,8 +193,8 @@ TEST(HatLifecycle, ShutdownEndsWaitsPermanently)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    if (Hat::detectProduct().empty())
-        GTEST_SKIP() << "no HAT detected";
+    if (attachedReceiver().empty())
+        GTEST_SKIP() << "no receiver attached";
 
     std::unique_ptr<IGnssHat> hat(IGnssHat::create());
 
@@ -221,8 +222,8 @@ TEST(HatLifecycle, ShutdownEndsGpsdJoin)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    if (Hat::detectProduct().empty())
-        GTEST_SKIP() << "no HAT detected";
+    if (attachedReceiver().empty())
+        GTEST_SKIP() << "no receiver attached";
 
     std::unique_ptr<IGnssHat> hat(IGnssHat::create());
     if (!hat->startForwardForGpsd())
@@ -255,9 +256,9 @@ TEST(HatLifecycle, WaitForEventTimesOutThenStops)
     if (!hardwareTestsEnabled())
         GTEST_SKIP() << "set GNSSHAT_HW_TESTS=1 to run on a real HAT";
 
-    const std::string product = Hat::detectProduct();
+    const std::string product = attachedReceiver();
     if (product.empty())
-        GTEST_SKIP() << "no HAT detected";
+        GTEST_SKIP() << "no receiver attached";
 
     using namespace std::chrono_literals;
     std::unique_ptr<IGnssHat> hat(IGnssHat::create());

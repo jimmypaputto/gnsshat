@@ -145,9 +145,13 @@ set(LIB_SOURCES
     src/ublox/UartDriver.cpp
     src/ublox/Ublox.cpp
     src/ublox/UbloxConfigRegistry.cpp
+    src/ublox/UbloxProbe.cpp
     src/ublox/UbxCallbacks.cpp
     src/ublox/UbxFactory.cpp
     src/ublox/UbxParser.cpp
+    src/ublox/UbxRtcmDemux.cpp
+    src/ublox/UsbDeviceScanner.cpp
+    src/ublox/UsbDriver.cpp
     src/GnssHat.cpp
     src/GnssHat_C.cpp
 )

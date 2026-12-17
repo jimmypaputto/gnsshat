@@ -78,6 +78,7 @@ struct GnssConfig
 
 enum class EUbloxModule : uint8_t
 {
+    Unknown,
     M9N,
     F9P,
     F10T

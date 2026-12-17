@@ -29,6 +29,10 @@
 #include "ublox/TxReady.hpp"
 #include "ublox/UartDriver.hpp"
 #include "ublox/Ublox.hpp"
+#include "ublox/UbloxProbe.hpp"
+#include "ublox/UsbDeviceScanner.hpp"
+#include "ublox/UsbDriver.hpp"
+#include "ublox/ubxmsg/UBX_CFG_CFG.hpp"
 #include "ublox/ubxmsg/UBX_CFG_RST.hpp"
 
 
@@ -40,6 +44,9 @@ struct RequiresRtcm3Store : std::false_type {};
 
 template<>
 struct RequiresRtcm3Store<F9PRun> : std::true_type {};
+
+template<>
+struct RequiresRtcm3Store<F9PUsbRun> : std::true_type {};
 
 template<typename RunStrategy>
 std::enable_if_t<
@@ -63,6 +70,12 @@ std::enable_if_t<
             commDriver, ubxParser, navigationNotifier
         );
     }
+    else if constexpr (std::is_same_v<RunStrategy, UbxUsbRun>)
+    {
+        return std::make_unique<UbxUsbRun>(
+            commDriver, ubxParser, navigationNotifier
+        );
+    }
 }
 
 template<typename RunStrategy>
@@ -77,10 +90,19 @@ std::enable_if_t<
     Rtcm3Store& rtcm3Store,
     const GnssConfig& config)
 {
-    return std::make_unique<F9PRun>(
-        commDriver, ubxParser, txReadyNotifier, navigationNotifier, rtcm3Store,
-        config
-    );
+    if constexpr (std::is_same_v<RunStrategy, F9PRun>)
+    {
+        return std::make_unique<F9PRun>(
+            commDriver, ubxParser, txReadyNotifier, navigationNotifier,
+            rtcm3Store, config
+        );
+    }
+    else
+    {
+        return std::make_unique<F9PUsbRun>(
+            commDriver, ubxParser, navigationNotifier, rtcm3Store, config
+        );
+    }
 }
 
 class GnssHat : public IGnssHat
@@ -130,7 +152,7 @@ public:
 
 protected:
     EWaitResult waitFor(Notifier& notifier, std::chrono::milliseconds timeout);
-    void warnTimepulseNotEnabled() const;
+    virtual void warnTimepulseNotEnabled() const;
     // First step of every destructor in the hierarchy, before any member is
     // destroyed.
     void shutdownAndWaitForBlockingCalls();
@@ -309,6 +331,129 @@ private:
     std::unique_ptr<IRtk> rtk_;
 };
 
+class GnssUsb : public GnssHat
+{
+public:
+    explicit GnssUsb(const std::string& devicePath)
+    :   GnssHat(std::make_unique<UsbDriver>(devicePath))
+    {}
+
+    ~GnssUsb() override = default;
+
+    bool start(const GnssConfig& config) override
+    {
+        return GnssHat::start<M9NUsbStartup, UbxUsbRun>(config);
+    }
+
+    std::string_view name() const override
+    {
+        return "u-blox USB GNSS receiver";
+    }
+
+    IRtk* rtk() override
+    {
+        return nullptr;
+    }
+
+    bool enableTimepulse() override
+    {
+        warnTimepulseNotEnabled();
+        return false;
+    }
+
+    void hardResetUbloxSom_ColdStart() const override
+    {
+        sendReset(ubxmsg::UBX_CFG_RST::coldStartGnssOnly());
+    }
+
+    void softResetUbloxSom_HotStart() override
+    {
+        sendReset(ubxmsg::UBX_CFG_RST::hotStartGnssOnly());
+    }
+
+protected:
+    void warnTimepulseNotEnabled() const override
+    {
+        fprintf(
+            stderr,
+            "[GNSS] Timepulse needs GPIO 5 of the HAT header and is not "
+            "available over USB\r\n"
+        );
+    }
+
+private:
+    void sendReset(const std::vector<uint8_t>& frame) const
+    {
+        std::vector<uint8_t> rxBuffer;
+        commDriver_->transmitReceive(ubxmsg::UBX_CFG_CFG::loadSaved(), rxBuffer);
+        commDriver_->transmitReceive(frame, rxBuffer);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    }
+};
+
+class GnssUsbRtk : public GnssUsb
+{
+public:
+    explicit GnssUsbRtk(const std::string& devicePath)
+    :   GnssUsb(devicePath),
+        rtcm3Store_(rtkCorrectionsNotifier_),
+        rtk_(nullptr)
+    {}
+
+    ~GnssUsbRtk() override
+    {
+        shutdownAndWaitForBlockingCalls();
+        stopUbloxThread();
+        runStrategy_.reset();
+    }
+
+    bool start(const GnssConfig& config) override
+    {
+        const bool started = GnssHat::start<F9PUsbStartup, F9PUsbRun>(config);
+        if (started)
+        {
+            rtk_ = std::unique_ptr<IRtk>(RtkFactory::create(rtcm3Store_,
+                config, stopSource_.get_token(), blockingCalls_));
+        }
+        return started;
+    }
+
+    std::string_view name() const override
+    {
+        return "u-blox USB GNSS RTK receiver";
+    }
+
+    IRtk* rtk() override
+    {
+        return rtk_.get();
+    }
+
+    EWaitResult waitForEvent(EHatEvent event,
+        std::chrono::milliseconds timeout) override
+    {
+        if (event != EHatEvent::RtkCorrections)
+            return GnssHat::waitForEvent(event, timeout);
+
+        BlockingCalls::Call call(blockingCalls_);
+        return waitFor(rtkCorrectionsNotifier_, timeout);
+    }
+
+    SystemHealth systemHealth() const override
+    {
+        return navigationStore_.systemHealth();
+    }
+
+    std::optional<std::reference_wrapper<Rtcm3Store>> rtcm3Store() override
+    {
+        return std::ref(rtcm3Store_);
+    }
+
+private:
+    Notifier rtkCorrectionsNotifier_;
+    Rtcm3Store rtcm3Store_;
+    std::unique_ptr<IRtk> rtk_;
+};
+
 static std::string readHatProduct()
 {
     return Hat::detectProduct();
@@ -333,19 +478,71 @@ namespace Hat
     }
 }  // namespace Hat
 
+namespace
+{
+
+[[noreturn]] void reportSeveralUsbReceivers(
+    const std::vector<UsbGnssDevice>& usbDevices)
+{
+    fprintf(
+        stderr,
+        "[GNSS] No HAT and %zu u-blox receivers on USB, cannot choose one, "
+        "FATAL\r\n",
+        usbDevices.size()
+    );
+    for (const auto& device : usbDevices)
+    {
+        fprintf(
+            stderr,
+            "[GNSS]   %s %s\r\n",
+            device.devicePath.c_str(),
+            device.byPathAlias.c_str()
+        );
+    }
+    std::terminate();
+}
+
+IGnssHat* createUsb(const std::string& devicePath)
+{
+    const auto identity = UbloxProbe::identify(devicePath);
+    if (EUbloxModule::F9P == identity.ubloxSom)
+        return new GnssUsbRtk(devicePath);
+    if (EUbloxModule::M9N == identity.ubloxSom)
+        return new GnssUsb(devicePath);
+
+    fprintf(
+        stderr,
+        "[GNSS] Unsupported u-blox receiver %s on %s, FATAL\r\n",
+        Utils::ubloxModule2string(identity.ubloxSom).c_str(),
+        devicePath.c_str()
+    );
+    std::terminate();
+}
+
+}  // namespace
+
 IGnssHat* IGnssHat::create()
 {
     const std::string GnssL1HatProduct = "L1 GNSS HAT";
     const std::string GnssL1L5TimeHatProduct = "L1/L5 GNSS TIME HAT";
     const std::string GnssL1L5RtkHatProduct = "L1/L5 GNSS RTK HAT";
     const std::string hatProduct = readHatProduct();
- 
+
     if (GnssL1HatProduct == hatProduct)
         return new GnssL1Hat();
     if (GnssL1L5TimeHatProduct == hatProduct)
         return new GnssL1L5TimeHat();
     if (GnssL1L5RtkHatProduct == hatProduct)
         return new GnssL1L5TRtkHat();
+
+    if (hatProduct.empty())
+    {
+        const auto usbDevices = UsbDeviceScanner().scan();
+        if (usbDevices.size() > 1)
+            reportSeveralUsbReceivers(usbDevices);
+        if (usbDevices.size() == 1)
+            return createUsb(usbDevices.front().devicePath);
+    }
 
     fprintf(stderr, "[GNSS] Unknown HAT '%s', FATAL\r\n", hatProduct.c_str());
     std::terminate();
@@ -377,7 +574,8 @@ constexpr EUbloxModule ubloxModule()
 {
     if constexpr (std::is_same_v<StartupStrategy, F10TStartup>)
         return EUbloxModule::F10T;
-    else if constexpr (std::is_same_v<StartupStrategy, F9PStartup>)
+    else if constexpr (std::is_same_v<StartupStrategy, F9PStartup> ||
+        std::is_same_v<StartupStrategy, F9PUsbStartup>)
         return EUbloxModule::F9P;
     else
         return EUbloxModule::M9N;
@@ -397,8 +595,8 @@ bool validateConfig(const GnssConfig& config)
     if (!checkNavigationFilters(config.navigationFilters))
         return false;
 
-    if constexpr (std::is_same_v<StartupStrategy, M9NStartup> ||
-        std::is_same_v<StartupStrategy, F9PStartup>)
+    if constexpr (ubloxSom == EUbloxModule::M9N ||
+        ubloxSom == EUbloxModule::F9P)
     {
         if (config.timing.has_value())
         {
@@ -410,7 +608,7 @@ bool validateConfig(const GnssConfig& config)
             return false;
         }
 
-        if constexpr (std::is_same_v<StartupStrategy, M9NStartup>)
+        if constexpr (ubloxSom == EUbloxModule::M9N)
         {
             if (config.rtk.has_value())
             {
@@ -430,7 +628,7 @@ bool validateConfig(const GnssConfig& config)
 
         return checkGeofencing(config.geofencing);
     }
-    else if constexpr (std::is_same_v<StartupStrategy, F10TStartup>)
+    else if constexpr (ubloxSom == EUbloxModule::F10T)
     {
         if (config.geofencing.has_value())
         {
@@ -490,7 +688,7 @@ bool GnssHat::start(const GnssConfig& config)
     startupStrategy_ = std::make_unique<StartupStrategy>(
         *commDriver_, *configRegistry_, *ubxParser_
     );
-    if constexpr (std::is_same_v<RunStrategy, F9PRun>)
+    if constexpr (RequiresRtcm3Store<RunStrategy>::value)
     {
         runStrategy_ = createRunStrategy<RunStrategy>(
             *commDriver_, *ubxParser_, txReadyNotifier_, navigationNotifier_,
@@ -528,7 +726,9 @@ bool GnssHat::start(const GnssConfig& config)
     }
     navigationStore_.geofencingCfg(geofencingCfg);
 
-    if constexpr (!std::is_same_v<RunStrategy, F10TRun>)
+    constexpr bool hasTxReadyPin = std::is_same_v<RunStrategy, M9NRun>
+        || std::is_same_v<RunStrategy, F9PRun>;
+    if constexpr (hasTxReadyPin)
     {
         try
         {
@@ -1094,6 +1294,21 @@ std::string timeMarkTimeBase2string(const ETimeMarkTimeBase e)
         return "GNSS";
     case ETimeMarkTimeBase::UTC:
         return "UTC";
+    default:
+        return "Unknown";
+    }
+}
+
+std::string ubloxModule2string(const EUbloxModule e)
+{
+    switch (e)
+    {
+    case EUbloxModule::M9N:
+        return "NEO-M9N";
+    case EUbloxModule::F9P:
+        return "NEO-F9P";
+    case EUbloxModule::F10T:
+        return "NEO-F10T";
     default:
         return "Unknown";
     }

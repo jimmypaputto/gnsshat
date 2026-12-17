@@ -130,6 +130,35 @@ private:
     bool rover_{false};
 };
 
+class M9NUsbStartup: public M9NStartup
+{
+public:
+    M9NUsbStartup(ICommDriver& commDriver,
+        IUbloxConfigRegistry& configRegistry, UbxParser& ubxParser);
+    virtual ~M9NUsbStartup() = default;
+
+    bool execute() override;
+
+protected:
+    bool reconfigureCommPort() override { return true; }
+    int pollRxData(uint8_t* rxBuff, uint32_t size, int timeoutMs) override;
+};
+
+class F9PUsbStartup: public M9NUsbStartup
+{
+public:
+    F9PUsbStartup(ICommDriver& commDriver,
+        IUbloxConfigRegistry& configRegistry, UbxParser& ubxParser);
+    virtual ~F9PUsbStartup() = default;
+
+    bool execute() override;
+
+private:
+    bool rtkBaseStartup();
+
+    bool base_{false};
+};
+
 }  // JimmyPaputto
 
 #endif // JIMMY_PAPUTTO_STARTUP_HPP_

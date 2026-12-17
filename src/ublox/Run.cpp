@@ -4,7 +4,9 @@
 
 #include "Run.hpp"
 
+#include "SerialDriver.hpp"
 #include "UartDriver.hpp"
+#include "UbxRtcmDemux.hpp"
 #include "common/ThreadingSignals.hpp"
 
 #include <algorithm>
@@ -85,11 +87,11 @@ F10TRun::F10TRun(ICommDriver& commDriver, UbxParser& ubxParser,
 
 void F10TRun::execute(std::stop_token)
 {    
-    auto& uartDriver = static_cast<UartDriver&>(commDriver_);
+    auto& serialDriver = static_cast<SerialDriver&>(commDriver_);
     constexpr uint32_t parseThreshold = 100;
     const int epollTimeoutMs = (runRxBuffOffset_ > 0) ? 10 : 500;
 
-    const auto incomingBytes = uartDriver.epoll(
+    const auto incomingBytes = serialDriver.epoll(
         runRxBuff_.data() + runRxBuffOffset_,
         runRxBuffSize - runRxBuffOffset_,
         epollTimeoutMs
@@ -161,9 +163,9 @@ F9PRun::~F9PRun()
 
 void F9PRun::executeUartBase()
 {
-    auto& uartDriver = static_cast<UartDriver&>(*uartDriver_);
+    auto& serialDriver = static_cast<SerialDriver&>(*uartDriver_);
     constexpr int epollTimeoutMs = 500;
-    const auto incomingBytes = uartDriver.epoll(
+    const auto incomingBytes = serialDriver.epoll(
         uartBuff_.data() + uartBuffOffset_,
         uartBuffSize - uartBuffOffset_,
         epollTimeoutMs
@@ -196,13 +198,129 @@ void F9PRun::executeUartBase()
 
 void F9PRun::executeUartRover(std::stop_token stoken)
 {
-    auto& uartDriver = static_cast<UartDriver&>(*uartDriver_);
+    auto& serialDriver = static_cast<SerialDriver&>(*uartDriver_);
     if (!rtcm3Store_.waitForFrames(stoken, roverFrames_))
         return;
 
     for (const auto& frame : roverFrames_)
     {
-        uartDriver.transmit(frame);
+        serialDriver.transmit(frame);
+    }
+}
+
+UbxUsbRun::UbxUsbRun(ICommDriver& commDriver, UbxParser& ubxParser,
+    Notifier& navigationNotifier)
+:   RunBase(commDriver, ubxParser),
+    navigationNotifier_(navigationNotifier)
+{
+}
+
+bool UbxUsbRun::readAndShouldParse()
+{
+    auto& serialDriver = static_cast<SerialDriver&>(commDriver_);
+    constexpr uint32_t parseThreshold = 100;
+    const int epollTimeoutMs = (runRxBuffOffset_ > 0) ? 10 : 500;
+
+    const auto incomingBytes = serialDriver.epoll(
+        runRxBuff_.data() + runRxBuffOffset_,
+        runRxBuffSize - runRxBuffOffset_,
+        epollTimeoutMs
+    );
+
+    if (incomingBytes > 0)
+        runRxBuffOffset_ += incomingBytes;
+
+    return (runRxBuffOffset_ >= parseThreshold) ||
+        (incomingBytes <= 0 && runRxBuffOffset_ > 0);
+}
+
+void UbxUsbRun::execute(std::stop_token)
+{
+    if (!readAndShouldParse())
+        return;
+
+    const auto unfinishedFrame = ubxParser_.parse(
+        std::span<const uint8_t>(runRxBuff_.data(), runRxBuffOffset_)
+    );
+    runRxBuffOffset_ =
+        UbxParser::moveUnfinishedToFront(unfinishedFrame, runRxBuff_);
+
+    if (ubxParser_.consumeNavigationEpoch())
+        navigationNotifier_.notify();
+}
+
+F9PUsbRun::F9PUsbRun(ICommDriver& commDriver, UbxParser& ubxParser,
+    Notifier& navigationNotifier, Rtcm3Store& rtcm3Store,
+    const GnssConfig& config)
+:   UbxUsbRun(commDriver, ubxParser, navigationNotifier),
+    rtcm3Parser_(rtcm3Store),
+    rtcm3Store_(rtcm3Store)
+{
+    if (!config.rtk.has_value())
+        return;
+
+    base_ = config.rtk->mode == ERtkMode::Base && config.rtk->base.has_value();
+    if (base_)
+    {
+        demuxed_.ubx.reserve(runRxBuffSize);
+        demuxed_.rtcm3.reserve(runRxBuffSize);
+        rtcm3UnfinishedBuff_.reserve(runRxBuffSize);
+    }
+    else if (config.rtk->mode == ERtkMode::Rover)
+    {
+        rover_ = createSignalFreeThread([this](std::stop_token stoken) {
+            while (!stoken.stop_requested())
+            {
+                executeUsbRover(stoken);
+            }
+        });
+    }
+}
+
+F9PUsbRun::~F9PUsbRun()
+{
+    if (rover_.joinable())
+    {
+        rover_.request_stop();
+        rover_.join();
+    }
+}
+
+void F9PUsbRun::execute(std::stop_token stoken)
+{
+    if (!base_)
+    {
+        UbxUsbRun::execute(stoken);
+        return;
+    }
+
+    if (!readAndShouldParse())
+        return;
+
+    const auto unfinishedFrame = UbxRtcmDemux::split(
+        std::span<const uint8_t>(runRxBuff_.data(), runRxBuffOffset_),
+        demuxed_
+    );
+    runRxBuffOffset_ =
+        UbxParser::moveUnfinishedToFront(unfinishedFrame, runRxBuff_);
+
+    ubxParser_.parse(demuxed_.ubx);
+    rtcm3Parser_.parse(demuxed_.rtcm3, rtcm3UnfinishedBuff_);
+    rtcm3UnfinishedBuff_.clear();
+
+    if (ubxParser_.consumeNavigationEpoch())
+        navigationNotifier_.notify();
+}
+
+void F9PUsbRun::executeUsbRover(std::stop_token stoken)
+{
+    auto& serialDriver = static_cast<SerialDriver&>(commDriver_);
+    if (!rtcm3Store_.waitForFrames(stoken, roverFrames_))
+        return;
+
+    for (const auto& frame : roverFrames_)
+    {
+        serialDriver.transmit(frame);
     }
 }
 

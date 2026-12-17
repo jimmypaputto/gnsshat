@@ -707,6 +707,18 @@ TEST(CfgRst, HotStartFrame)
     EXPECT_EQ(frame, expected);
 }
 
+TEST(UbxCfgCfg, LoadSavedRestoresEverySection)
+{
+    const auto frame = UBX_CFG_CFG::loadSaved();
+
+    ASSERT_EQ(frame.size(), 20u);
+    EXPECT_EQ(frame[4], 12);
+    for (size_t i = 6; i < 14; i++)
+        EXPECT_EQ(frame[i], 0) << "clearMask and saveMask must stay empty";
+    EXPECT_EQ(frame[14], 0xFF);
+    EXPECT_EQ(frame[15], 0xFF);
+}
+
 TEST(CfgRst, StartGnssFrame)
 {
     const auto frame = UBX_CFG_RST::startGnss();

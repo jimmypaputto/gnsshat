@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "ublox/UartDriver.hpp"
+#include "ublox/UsbDriver.hpp"
 
 
 using namespace JimmyPaputto;
@@ -68,4 +69,19 @@ TEST(UartDriver, TransmitWritesPastAFullTtyBuffer)
 
     ASSERT_EQ(received.size(), sent.size());
     EXPECT_EQ(received, sent);
+}
+
+TEST(UsbDriverDeathTest, TerminatesWhenTheDeviceIsUnplugged)
+{
+    EXPECT_DEATH({
+        int master = -1;
+        int slave = -1;
+        char slaveName[128] = {};
+        openpty(&master, &slave, slaveName, nullptr, nullptr);
+        UsbDriver usb(slaveName);
+        close(slave);
+        close(master);
+        std::vector<uint8_t> rxBuff(64);
+        usb.epoll(rxBuff.data(), rxBuff.size(), 1000);
+    }, "disconnected");
 }
